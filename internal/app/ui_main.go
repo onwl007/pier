@@ -36,6 +36,7 @@ func (a *app) view(c *ui.Context) {
 	})
 	a.hostFormView(c)
 	a.deleteHostView(c)
+	a.importView(c)
 	if a.toast != "" {
 		c.Toast(a.toast)
 		a.toast = ""
@@ -70,6 +71,9 @@ func (a *app) sidebar(c *ui.Context) {
 	ui.Column(c).Fill().Padding(max(bar.Bottom, 8)+10, 10, 10, 10).Gap(10).DragWindow().Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "Hosts").FontSize(13).Bold().TextColor(t.TextMuted).Grow(1)
+			ui.Button(c.Key("import"), "").Label("Import from SSH config").Tooltip("Import from ~/.ssh/config").Padding(4, 6).Children(func() {
+				ui.Icon(c, iconImport)
+			}).OnClick(a.startImport)
 			ui.Button(c.Key("new"), "").Label("New host").Tooltip("New host (⌘N)").Padding(4, 6).Children(func() {
 				ui.Icon(c, iconPlus)
 			}).OnClick(a.newHost)
@@ -259,9 +263,14 @@ func (a *app) home(c *ui.Context) {
 			ui.Icon(c, iconTerminal).FontSize(44).TextColor(t.TextMuted)
 			ui.Text(c, "MyGoTerm").FontSize(24).Bold()
 			ui.Text(c, "Choose a host on the left and double-click it to connect.").TextColor(t.TextMuted)
-			if ui.PrimaryButton(c, "New Host").Clicked() {
-				a.newHost()
-			}
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.Button(c.Key("importHome"), "Import ~/.ssh/config…").Clicked() {
+					a.startImport()
+				}
+				if ui.PrimaryButton(c, "New Host").Clicked() {
+					a.newHost()
+				}
+			})
 			return
 		}
 		ui.Icon(c, iconServer).FontSize(44).TextColor(t.TextMuted)

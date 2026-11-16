@@ -56,9 +56,10 @@ type app struct {
 	active int // index into tabs, -1 for the home page
 	nextID int
 
-	form     hostForm
-	deleting deleteDialog
-	toast    string
+	form      hostForm
+	deleting  deleteDialog
+	importing importDialog
+	toast     string
 
 	// postFn, if set, replaces post, as in tests, which have no window.
 	postFn func(func())

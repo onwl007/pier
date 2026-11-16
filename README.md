@@ -14,6 +14,7 @@
 ## M1 进行中
 
 - 跳板机链（ProxyJump）：主机表单选"Jump host"，可多跳（A → B → 目标），每跳用各自的认证，自动防环
+- 从 `~/.ssh/config` 导入：侧栏 ⬇ 按钮。支持 Host / HostName / User / Port / IdentityFile / ProxyJump / Include，已存在的主机和用 ProxyCommand 的主机默认不勾选
 
 快捷键：⌘N 新建主机，⌘W 关闭标签，⌘1…9 切换标签，⌘⇧[ / ⌘⇧] 前后切换。
 侧栏主机：单击选中，双击连接，右键编辑 / 删除。

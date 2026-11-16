@@ -13,4 +13,5 @@ var (
 	iconClose    = icon(`<path d="M18 6 6 18M6 6l12 12"/>`)
 	iconTerminal = icon(`<path d="m4 17 6-6-6-6M12 19h8"/>`)
 	iconHome     = icon(`<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>`)
+	iconImport   = icon(`<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>`)
 )

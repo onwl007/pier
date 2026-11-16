@@ -63,7 +63,7 @@ Termius 体验好，但以下能力需订阅：
 | H-3 | 主机列表侧栏，按名称搜索过滤 | P0 |
 | H-4 | 分组（Group），组可嵌套，组级默认配置（用户名、密钥、跳板）被主机继承 | P1 |
 | H-5 | 标签（Tags）与颜色标记 | P2 |
-| H-6 | 从 `~/.ssh/config` 导入（Host / HostName / User / Port / IdentityFile / ProxyJump） | P1 |
+| H-6 | 从 `~/.ssh/config` 导入（Host / HostName / User / Port / IdentityFile / ProxyJump） | P1 ✅ |
 | H-7 | 主机复制、批量删除、拖拽排序 | P2 |
 | H-8 | 最近连接、连接次数统计 | P2 |
 

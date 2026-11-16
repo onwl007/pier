@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -169,5 +170,66 @@ func TestDialMissingJumpHost(t *testing.T) {
 	a.connect(store.Host{ID: "h", Address: "10.0.0.5", JumpID: "gone"})
 	if tb := a.tabs[0]; tb.state != tabFailed || !strings.Contains(tb.err, "jump host was deleted") {
 		t.Fatalf("state %v err %q", tb.state, tb.err)
+	}
+}
+
+// Importing ~/.ssh/config saves the hosts picked, skips those added
+// already and those needing ProxyCommand, and links ProxyJump chains: to
+// another alias, and to a user@host:port that is saved as a new host.
+func TestImportSSHConfig(t *testing.T) {
+	a, tt := newTestApp(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+	os.WriteFile(filepath.Join(home, ".ssh", "config"), []byte(`
+Host bastion
+  HostName 1.2.3.4
+  User admin
+Host app
+  HostName 10.0.0.7
+  IdentityFile ~/.ssh/id_app
+  ProxyJump edge@5.6.7.8:2200,bastion
+Host old
+  HostName 10.0.0.9
+Host orb
+  ProxyCommand orb
+`), 0o600)
+	a.store.Save(t.Context(), store.Host{Label: "old", Address: "10.0.0.9"})
+	a.reload()
+
+	done := make(chan func(), 1)
+	a.postFn = func(f func()) { done <- f }
+	if err := tt.Click("Import ~/.ssh/config…"); err != nil {
+		t.Fatal(err)
+	}
+	(<-done)()
+	tt.Frame()
+	if !tt.HasText("Already added") || !tt.HasText("Uses ProxyCommand, which MyGoTerm cannot run") {
+		t.Fatalf("texts %q", tt.Texts())
+	}
+	if err := tt.Click("Import 2 Hosts"); err != nil {
+		t.Fatal(err)
+	}
+	if a.importing.open || len(a.hosts) != 4 {
+		t.Fatalf("open %v err %q hosts %+v", a.importing.open, a.importing.err, a.hosts)
+	}
+	byLabel := func(l string) store.Host {
+		for _, h := range a.hosts {
+			if h.Title() == l {
+				return h
+			}
+		}
+		t.Fatalf("no %q in %+v", l, a.hosts)
+		return store.Host{}
+	}
+	app, bastion, edge := byLabel("app"), byLabel("bastion"), byLabel("5.6.7.8")
+	if app.Auth != store.AuthKey || app.KeyPath != "~/.ssh/id_app" || app.JumpID != bastion.ID {
+		t.Fatalf("app %+v", app)
+	}
+	if bastion.Username != "admin" || bastion.JumpID != edge.ID || edge.Port != 2200 || edge.Username != "edge" {
+		t.Fatalf("bastion %+v edge %+v", bastion, edge)
+	}
+	if r := a.route(app); r != "5.6.7.8 → bastion → app" {
+		t.Fatalf("route %q", r)
 	}
 }
