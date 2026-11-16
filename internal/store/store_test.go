@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,7 +53,7 @@ func TestHostsRoundTrip(t *testing.T) {
 	if _, err := s.Save(ctx, h); err != nil {
 		t.Fatal(err)
 	}
-	s.Save(ctx, Host{Label: "db", Address: "db.internal", Auth: AuthKey, KeyPath: "~/.ssh/id_ed25519"})
+	s.Save(ctx, Host{Label: "db", Address: "db.internal", Auth: AuthKey, KeyPath: "~/.ssh/id_ed25519", JumpID: h.ID})
 	s.Close()
 
 	s, err = OpenAt(ctx, path, secrets)
@@ -64,7 +65,8 @@ func TestHostsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(hosts) != 2 || hosts[0].Label != "db" || hosts[1].Port != 2222 || hosts[0].KeyPath != "~/.ssh/id_ed25519" {
+	if len(hosts) != 2 || hosts[0].Label != "db" || hosts[1].Port != 2222 || hosts[0].KeyPath != "~/.ssh/id_ed25519" ||
+		hosts[0].JumpID != h.ID || hosts[1].JumpID != "" {
 		t.Fatalf("hosts %+v", hosts)
 	}
 	if got := s.Secret(h.ID); got != "hunter2-very-secret" {
@@ -80,5 +82,35 @@ func TestHostsRoundTrip(t *testing.T) {
 	hosts, _ = s.Hosts(ctx)
 	if len(hosts) != 1 || s.Secret(h.ID) != "" {
 		t.Fatalf("after delete: %+v, secret %q", hosts, s.Secret(h.ID))
+	}
+}
+
+// Chain lists the jump hosts outermost first, and refuses loops and hosts
+// that are gone.
+func TestChain(t *testing.T) {
+	hosts := []Host{
+		{ID: "a"},
+		{ID: "b", JumpID: "a"},
+		{ID: "c", JumpID: "b"},
+		{ID: "x", JumpID: "y"},
+		{ID: "y", JumpID: "x"},
+		{ID: "z", JumpID: "gone"},
+	}
+	chain, err := Chain(hosts, hosts[2])
+	if err != nil || len(chain) != 2 || chain[0].ID != "a" || chain[1].ID != "b" {
+		t.Fatalf("chain %+v, err %v", chain, err)
+	}
+	if chain, err := Chain(hosts, hosts[0]); err != nil || len(chain) != 0 {
+		t.Fatalf("chain %+v, err %v", chain, err)
+	}
+	if _, err := Chain(hosts, hosts[3]); !errors.Is(err, ErrJumpLoop) {
+		t.Fatalf("loop: %v", err)
+	}
+	// A host made to jump through itself.
+	if _, err := Chain(hosts, Host{ID: "a", JumpID: "c"}); !errors.Is(err, ErrJumpLoop) {
+		t.Fatalf("self loop: %v", err)
+	}
+	if _, err := Chain(hosts, hosts[5]); err == nil {
+		t.Fatal("missing jump host accepted")
 	}
 }

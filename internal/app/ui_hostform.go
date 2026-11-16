@@ -24,6 +24,7 @@ type hostForm struct {
 	secret    string
 	oldSecret string
 	keyPath   string
+	jump      string // the jump host's option, noJump for none
 	err       string
 	connect   bool // connect once saved
 	// retry is the failed tab the form was opened from, which connecting
@@ -31,8 +32,37 @@ type hostForm struct {
 	retry *tab
 }
 
+const noJump = "None (connect directly)"
+
 func (a *app) newHost() {
-	a.form = hostForm{open: true, port: "22"}
+	a.form = hostForm{open: true, port: "22", jump: noJump}
+}
+
+// jumpOptions lists the hosts that h may jump through, as the form's
+// options, with their IDs: every other host whose own way there does not
+// go through h. The first option, noJump, has ID "".
+func (a *app) jumpOptions(h store.Host) (labels, ids []string) {
+	labels, ids = []string{noJump}, []string{""}
+	for _, j := range a.hosts {
+		if j.ID == h.ID && h.ID != "" {
+			continue
+		}
+		if h.ID != "" {
+			if chain, err := store.Chain(a.hosts, j); err != nil ||
+				slices.ContainsFunc(chain, func(x store.Host) bool { return x.ID == h.ID }) {
+				continue
+			}
+		}
+		label := j.Title()
+		if t := j.Target(); t != label {
+			label += " (" + t + ")"
+		}
+		for slices.Contains(labels, label) {
+			label += " "
+		}
+		labels, ids = append(labels, label), append(ids, j.ID)
+	}
+	return labels, ids
 }
 
 func (a *app) editHost(h store.Host) {
@@ -44,6 +74,11 @@ func (a *app) editHost(h store.Host) {
 		port:     strconv.Itoa(h.Port),
 		username: h.Username,
 		keyPath:  h.KeyPath,
+		jump:     noJump,
+	}
+	labels, ids := a.jumpOptions(h)
+	if i := slices.Index(ids, h.JumpID); i > 0 {
+		f.jump = labels[i]
 	}
 	if h.Auth == store.AuthKey {
 		f.auth = 1
@@ -86,6 +121,15 @@ func (a *app) saveHost() bool {
 			f.err = "Choose the private key file."
 			return false
 		}
+	}
+	labels, ids := a.jumpOptions(h)
+	h.JumpID = ""
+	if i := slices.Index(labels, f.jump); i > 0 {
+		h.JumpID = ids[i]
+	}
+	if _, err := store.Chain(a.hosts, h); err != nil {
+		f.err = err.Error()
+		return false
 	}
 	if a.store == nil {
 		f.err = "The database is not open."
@@ -158,6 +202,10 @@ func (a *app) hostFormView(c *ui.Context) {
 				ui.Field(c, "Username", func() {
 					ui.TextInput(c.Key("username"), &f.username).Placeholder("root")
 				})
+				ui.Field(c, "Jump host", func() {
+					labels, _ := a.jumpOptions(f.host)
+					ui.Select(c.Key("jump"), &f.jump, labels)
+				}).Description("Connect through this host first, as ssh -J.")
 				ui.Field(c, "Auth", func() {
 					ui.Segmented(c.Key("auth"), &f.auth, "Password", "Private key")
 				})

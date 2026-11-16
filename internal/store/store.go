@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -34,6 +35,7 @@ type Host struct {
 	Username  string
 	Auth      AuthType
 	KeyPath   string // the private key file, for AuthKey
+	JumpID    string // the host to connect through, "" for none
 	CreatedAt int64
 	UpdatedAt int64
 }
@@ -151,7 +153,7 @@ func (s *Store) Close() error { return s.db.Close() }
 
 // Hosts lists the hosts, by label.
 func (s *Store) Hosts(ctx context.Context) ([]Host, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, label, address, port, username, auth_type, key_path, created_at, updated_at
+	rows, err := s.db.Query(ctx, `SELECT id, label, address, port, username, auth_type, key_path, created_at, updated_at, COALESCE(jump_id, '')
 		FROM hosts WHERE deleted = 0 ORDER BY COALESCE(NULLIF(label, ''), address) COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
@@ -168,6 +170,7 @@ func (s *Store) Hosts(ctx context.Context) ([]Host, error) {
 			KeyPath:   str(r[6]),
 			CreatedAt: num(r[7]),
 			UpdatedAt: num(r[8]),
+			JumpID:    str(r[9]),
 		})
 	}
 	return hosts, nil
@@ -187,13 +190,39 @@ func (s *Store) Save(ctx context.Context, h Host) (Host, error) {
 		h.ID = newID()
 		h.CreatedAt = now
 	}
-	_, err := s.db.Execute(ctx, `INSERT INTO hosts (id, label, address, port, username, auth_type, key_path, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := s.db.Execute(ctx, `INSERT INTO hosts (id, label, address, port, username, auth_type, key_path, jump_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?)
 		ON CONFLICT(id) DO UPDATE SET label = excluded.label, address = excluded.address, port = excluded.port,
-		username = excluded.username, auth_type = excluded.auth_type, key_path = excluded.key_path,
+		username = excluded.username, auth_type = excluded.auth_type, key_path = excluded.key_path, jump_id = excluded.jump_id,
 		updated_at = excluded.updated_at, deleted = 0`,
-		h.ID, h.Label, h.Address, h.Port, h.Username, string(h.Auth), h.KeyPath, h.CreatedAt, h.UpdatedAt)
+		h.ID, h.Label, h.Address, h.Port, h.Username, string(h.Auth), h.KeyPath, h.JumpID, h.CreatedAt, h.UpdatedAt)
 	return h, err
+}
+
+// ErrJumpLoop is Chain's error for jump hosts that lead back to a host
+// already on the way.
+var ErrJumpLoop = errors.New("the jump hosts go round in a loop")
+
+// Chain returns the jump hosts to go through to reach h, the first to dial
+// first, looking them up in hosts. A jump host missing from hosts, or a
+// loop, is an error.
+func Chain(hosts []Host, h Host) ([]Host, error) {
+	seen := map[string]bool{h.ID: true}
+	var chain []Host
+	for id := h.JumpID; id != ""; {
+		if seen[id] {
+			return nil, ErrJumpLoop
+		}
+		seen[id] = true
+		i := slices.IndexFunc(hosts, func(j Host) bool { return j.ID == id })
+		if i < 0 {
+			return nil, errors.New("the jump host was deleted: edit the host to choose another")
+		}
+		chain = append(chain, hosts[i])
+		id = hosts[i].JumpID
+	}
+	slices.Reverse(chain)
+	return chain, nil
 }
 
 // Delete marks the host deleted (a tombstone, for sync later) and forgets

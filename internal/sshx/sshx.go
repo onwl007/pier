@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +32,18 @@ type Target struct {
 	// KeyPath is a private key file; Passphrase unlocks it when encrypted.
 	KeyPath    string
 	Passphrase string
+	// Jumps are the hosts to go through, as OpenSSH's ProxyJump: the first
+	// is dialed directly, each next one through the one before, and the
+	// target through the last.
+	Jumps []Target
+}
+
+// Name is how errors call the target: user@address:port.
+func (t Target) Name() string {
+	if t.Username != "" {
+		return t.Username + "@" + t.addr()
+	}
+	return t.addr()
 }
 
 func (t Target) addr() string {
@@ -44,6 +57,7 @@ func (t Target) addr() string {
 // Session is a shell on a server, for terminal.Options.Conn.
 type Session struct {
 	client  *ssh.Client
+	jumps   []*ssh.Client // the clients the connection goes through
 	session *ssh.Session
 	stdin   io.WriteCloser
 	out     *io.PipeReader
@@ -51,15 +65,58 @@ type Session struct {
 	done    chan struct{}
 }
 
-// Connect dials the target, authenticates, and starts a login shell in a
-// pseudo-terminal of cols×rows.
+// Connect dials the target, through its jump hosts if any, authenticates,
+// and starts a login shell in a pseudo-terminal of cols×rows.
 func Connect(ctx context.Context, t Target, cols, rows int) (*Session, error) {
+	var jumps []*ssh.Client
+	closeJumps := func() {
+		for _, c := range slices.Backward(jumps) {
+			c.Close()
+		}
+	}
+	var via *ssh.Client
+	for _, j := range t.Jumps {
+		c, err := dialClient(ctx, via, j)
+		if err != nil {
+			closeJumps()
+			return nil, fmt.Errorf("jump host %s: %w", j.Name(), err)
+		}
+		jumps = append(jumps, c)
+		via = c
+	}
+	client, err := dialClient(ctx, via, t)
+	if err != nil {
+		closeJumps()
+		if len(jumps) > 0 {
+			return nil, fmt.Errorf("%s (through %d jump hosts): %w", t.Name(), len(jumps), err)
+		}
+		return nil, err
+	}
+	s, err := startShell(client, cols, rows)
+	if err != nil {
+		client.Close()
+		closeJumps()
+		return nil, err
+	}
+	s.jumps = jumps
+	go s.keepAlive()
+	return s, nil
+}
+
+// dialClient connects and authenticates to t: directly when via is nil,
+// otherwise through via's connection, as a direct-tcpip channel.
+func dialClient(ctx context.Context, via *ssh.Client, t Target) (*ssh.Client, error) {
 	cfg, err := clientConfig(t)
 	if err != nil {
 		return nil, err
 	}
-	d := net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", t.addr())
+	var conn net.Conn
+	if via == nil {
+		d := net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
+		conn, err = d.DialContext(ctx, "tcp", t.addr())
+	} else {
+		conn, err = via.DialContext(ctx, "tcp", t.addr())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -74,14 +131,7 @@ func Connect(ctx context.Context, t Target, cols, rows int) (*Session, error) {
 		}
 		return nil, err
 	}
-	client := ssh.NewClient(c, chans, reqs)
-	s, err := startShell(client, cols, rows)
-	if err != nil {
-		client.Close()
-		return nil, err
-	}
-	go s.keepAlive()
-	return s, nil
+	return ssh.NewClient(c, chans, reqs), nil
 }
 
 func startShell(client *ssh.Client, cols, rows int) (*Session, error) {
@@ -124,8 +174,7 @@ func errOrEOF(err error) error {
 	if err == nil {
 		return io.EOF
 	}
-	var exit *ssh.ExitError
-	if errors.As(err, &exit) {
+	if _, ok := errors.AsType[*ssh.ExitError](err); ok {
 		return io.EOF
 	}
 	return err
@@ -146,6 +195,9 @@ func (s *Session) Close() error {
 		close(s.done)
 		s.session.Close()
 		s.client.Close()
+		for _, c := range slices.Backward(s.jumps) {
+			c.Close()
+		}
 		s.out.Close()
 	})
 	return nil
@@ -213,8 +265,7 @@ func loadKey(path, passphrase string) (ssh.Signer, error) {
 		return nil, fmt.Errorf("read key: %w", err)
 	}
 	signer, err := ssh.ParsePrivateKey(data)
-	var missing *ssh.PassphraseMissingError
-	if errors.As(err, &missing) {
+	if _, ok := errors.AsType[*ssh.PassphraseMissingError](err); ok {
 		if passphrase == "" {
 			return nil, errors.New("the private key is encrypted: enter its passphrase")
 		}
@@ -262,8 +313,7 @@ func trustOnFirstUse() ssh.HostKeyCallback {
 			return err
 		}
 		err = check(hostname, remote, key)
-		var keyErr *knownhosts.KeyError
-		if errors.As(err, &keyErr) {
+		if keyErr, ok := errors.AsType[*knownhosts.KeyError](err); ok {
 			if len(keyErr.Want) > 0 {
 				return fmt.Errorf("HOST KEY CHANGED for %s (now %s): possible man-in-the-middle; fix %s if expected",
 					hostname, ssh.FingerprintSHA256(key), path)

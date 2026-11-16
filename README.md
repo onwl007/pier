@@ -11,6 +11,10 @@
 - 多标签 SSH 终端（Ghostty 终端内核），窗口大小同步、断线提示与重连、keep-alive
 - known_hosts 首次信任并写入 `~/.ssh/known_hosts`，指纹变化拒绝连接
 
+## M1 进行中
+
+- 跳板机链（ProxyJump）：主机表单选"Jump host"，可多跳（A → B → 目标），每跳用各自的认证，自动防环
+
 快捷键：⌘N 新建主机，⌘W 关闭标签，⌘1…9 切换标签，⌘⇧[ / ⌘⇧] 前后切换。
 侧栏主机：单击选中，双击连接，右键编辑 / 删除。
 
@@ -20,4 +24,7 @@
 go tool mygo dev     # 开发模式（热重载）
 go test ./...        # 测试（含内置 SSH 服务器的集成测试）
 go tool mygo build   # 打包 .app + .dmg 到 build/
+
+# 本地测试用 SSH 服务器（只监听回环地址，也可当跳板机）
+go run ./tools/devsshd -addr 127.0.0.1:2222 -password test
 ```

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +28,8 @@ type server struct {
 	password string
 	key      ssh.PublicKey // the client key it accepts
 	hostKey  ssh.Signer
+	// forwards counts the direct-tcpip channels it opened, as a jump host.
+	forwards atomic.Int32
 }
 
 func newServer(t *testing.T, password string, clientKey ssh.PublicKey) *server {
@@ -78,6 +81,10 @@ func (s *server) serve(c net.Conn, cfg *ssh.ServerConfig) {
 	}
 	go ssh.DiscardRequests(reqs)
 	for nc := range chans {
+		if nc.ChannelType() == "direct-tcpip" {
+			go s.forward(nc)
+			continue
+		}
 		ch, reqs, err := nc.Accept()
 		if err != nil {
 			continue
@@ -104,6 +111,39 @@ func (s *server) serve(c net.Conn, cfg *ssh.ServerConfig) {
 			}
 		}()
 	}
+}
+
+// forward serves a direct-tcpip channel: a jump host's connection on to
+// the next host.
+func (s *server) forward(nc ssh.NewChannel) {
+	var req struct {
+		Host       string
+		Port       uint32
+		OriginHost string
+		OriginPort uint32
+	}
+	if err := ssh.Unmarshal(nc.ExtraData(), &req); err != nil {
+		nc.Reject(ssh.ConnectionFailed, err.Error())
+		return
+	}
+	conn, err := net.Dial("tcp", net.JoinHostPort(req.Host, strconv.Itoa(int(req.Port))))
+	if err != nil {
+		nc.Reject(ssh.ConnectionFailed, err.Error())
+		return
+	}
+	ch, reqs, err := nc.Accept()
+	if err != nil {
+		conn.Close()
+		return
+	}
+	s.forwards.Add(1)
+	go ssh.DiscardRequests(reqs)
+	go func() {
+		io.Copy(ch, conn)
+		ch.CloseWrite()
+	}()
+	io.Copy(conn, ch)
+	conn.Close()
 }
 
 func useTempKnownHosts(t *testing.T) string {
@@ -246,5 +286,52 @@ func TestCloseEndsRead(t *testing.T) {
 	}
 	if _, err := s.Read(make([]byte, 10)); err == nil {
 		t.Fatal("read after close")
+	}
+}
+
+// A target reached through two jump hosts: each hop authenticates on its
+// own, the first dials the second, the second the target, and closing the
+// session hangs up every hop.
+func TestJumpChain(t *testing.T) {
+	useTempKnownHosts(t)
+	j1 := newServer(t, "one", nil)
+	j2 := newServer(t, "two", nil)
+	dst := newServer(t, "three", nil)
+	target := Target{
+		Address: dst.addr, Port: dst.port, Username: "me", Password: "three",
+		Jumps: []Target{
+			{Address: j1.addr, Port: j1.port, Username: "a", Password: "one"},
+			{Address: j2.addr, Port: j2.port, Username: "b", Password: "two"},
+		},
+	}
+	s, err := Connect(t.Context(), target, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readUntil(t, s, "pty 80x24")
+	if j1.forwards.Load() != 1 || j2.forwards.Load() != 1 || dst.forwards.Load() != 0 {
+		t.Fatalf("forwards %d %d %d", j1.forwards.Load(), j2.forwards.Load(), dst.forwards.Load())
+	}
+	s.Write([]byte("hi\n"))
+	readUntil(t, s, "hi")
+	s.Close()
+	for _, c := range s.jumps {
+		if _, _, err := c.SendRequest("ping", true, nil); err == nil {
+			t.Fatal("a jump connection outlived the session")
+		}
+	}
+}
+
+// A jump host refusing its login is named in the error.
+func TestJumpChainBadHop(t *testing.T) {
+	useTempKnownHosts(t)
+	j := newServer(t, "one", nil)
+	dst := newServer(t, "two", nil)
+	_, err := Connect(t.Context(), Target{
+		Address: dst.addr, Port: dst.port, Password: "two",
+		Jumps: []Target{{Address: j.addr, Port: j.port, Username: "a", Password: "wrong"}},
+	}, 80, 24)
+	if err == nil || !strings.Contains(err.Error(), "jump host a@") || !strings.Contains(err.Error(), "unable to authenticate") {
+		t.Fatalf("err %v", err)
 	}
 }

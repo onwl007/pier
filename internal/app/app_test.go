@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -126,4 +127,47 @@ func TestEditFromFailedTabReusesIt(t *testing.T) {
 		t.Fatalf("%d tabs, active %d, state %v", len(a.tabs), a.active, a.tabs[0].state)
 	}
 	a.tabs[0].close()
+}
+
+// A host's jump host is chosen in its form and saved; the jump host cannot
+// then choose it in turn, which would loop, and the host's page shows the
+// way through.
+func TestChooseJumpHost(t *testing.T) {
+	a, tt := newTestApp(t)
+	ctx := t.Context()
+	bastion, _ := a.store.Save(ctx, store.Host{Label: "bastion", Address: "1.1.1.1", Username: "root"})
+	db, _ := a.store.Save(ctx, store.Host{Label: "db", Address: "10.0.0.5"})
+	a.reload()
+	a.editHost(db)
+	tt.Frame()
+	if err := tt.Click(noJump); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("bastion (root@1.1.1.1)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	db, _ = a.hostByID(db.ID)
+	if a.form.open || db.JumpID != bastion.ID {
+		t.Fatalf("form open %v err %q, db %+v", a.form.open, a.form.err, db)
+	}
+	if labels, _ := a.jumpOptions(bastion); len(labels) != 1 {
+		t.Fatalf("bastion may jump through %q", labels)
+	}
+	a.selected = db.ID
+	tt.Frame()
+	if !tt.HasText("Via bastion → db") {
+		t.Fatalf("texts %q", tt.Texts())
+	}
+}
+
+// A host whose jump host is gone fails at once, saying so.
+func TestDialMissingJumpHost(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.connect(store.Host{ID: "h", Address: "10.0.0.5", JumpID: "gone"})
+	if tb := a.tabs[0]; tb.state != tabFailed || !strings.Contains(tb.err, "jump host was deleted") {
+		t.Fatalf("state %v err %q", tb.state, tb.err)
+	}
 }

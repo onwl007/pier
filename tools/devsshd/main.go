@@ -1,6 +1,7 @@
 // Devsshd is a throwaway SSH server for trying MyGoTerm by hand or from
 // end-to-end tests: it listens on 127.0.0.1 only, takes one test password,
-// and runs a real shell in a pseudo-terminal, with window changes.
+// and runs a real shell in a pseudo-terminal, with window changes. It can
+// be a jump host too, forwarding connections to other loopback ports.
 //
 //	go run ./tools/devsshd -addr 127.0.0.1:2222 -password test -hostkey /tmp/devsshd_key
 package main
@@ -16,6 +17,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strconv"
 	"sync"
 	"syscall"
 
@@ -92,6 +94,10 @@ func serve(c net.Conn, cfg *ssh.ServerConfig, shell string) {
 	log.Printf("%s logged in as %s", c.RemoteAddr(), sc.User())
 	go ssh.DiscardRequests(reqs)
 	for nc := range chans {
+		if nc.ChannelType() == "direct-tcpip" {
+			go forward(nc)
+			continue
+		}
 		if nc.ChannelType() != "session" {
 			nc.Reject(ssh.UnknownChannelType, "only sessions")
 			continue
@@ -102,6 +108,45 @@ func serve(c net.Conn, cfg *ssh.ServerConfig, shell string) {
 		}
 		go session(ch, reqs, shell)
 	}
+}
+
+// forward serves a direct-tcpip channel, as a jump host, to loopback
+// addresses only.
+func forward(nc ssh.NewChannel) {
+	var req struct {
+		Host       string
+		Port       uint32
+		OriginHost string
+		OriginPort uint32
+	}
+	if err := ssh.Unmarshal(nc.ExtraData(), &req); err != nil {
+		nc.Reject(ssh.ConnectionFailed, err.Error())
+		return
+	}
+	if ip := net.ParseIP(req.Host); req.Host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		nc.Reject(ssh.Prohibited, "devsshd forwards to loopback addresses only")
+		return
+	}
+	addr := net.JoinHostPort(req.Host, strconv.Itoa(int(req.Port)))
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		nc.Reject(ssh.ConnectionFailed, err.Error())
+		return
+	}
+	ch, reqs, err := nc.Accept()
+	if err != nil {
+		conn.Close()
+		return
+	}
+	log.Printf("forwarding to %s", addr)
+	go ssh.DiscardRequests(reqs)
+	go func() {
+		io.Copy(ch, conn)
+		ch.CloseWrite()
+	}()
+	io.Copy(conn, ch)
+	conn.Close()
+	ch.Close()
 }
 
 func session(ch ssh.Channel, reqs <-chan *ssh.Request, shell string) {

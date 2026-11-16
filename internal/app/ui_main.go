@@ -210,6 +210,9 @@ func (a *app) content(c *ui.Context) {
 			ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 				ui.Spinner(c)
 				ui.Text(c, "Connecting to "+tb.host.Target()+"…").TextColor(t.TextMuted)
+				if r := a.route(tb.host); r != "" {
+					ui.Text(c, "Via "+r).FontSize(12).TextColor(t.TextMuted)
+				}
 				if ui.Button(c.Key("cancel"), "Cancel").Clicked() {
 					tb.close()
 					tb.state, tb.err = tabFailed, "Canceled."
@@ -269,6 +272,9 @@ func (a *app) home(c *ui.Context) {
 			auth = "Key " + h.KeyPath
 		}
 		ui.Text(c, auth).FontSize(12).TextColor(t.TextMuted)
+		if r := a.route(h); r != "" {
+			ui.Text(c, "Via "+r).FontSize(12).TextColor(t.TextMuted)
+		}
 		ui.Row(c).Gap(8).Children(func() {
 			if ui.Button(c.Key("delete"), "Delete…").Clicked() {
 				a.deleting = deleteDialog{open: true, host: h}

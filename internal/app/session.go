@@ -23,20 +23,14 @@ func (a *app) connect(h store.Host) {
 // dial connects t's host on a goroutine; the tab shows the outcome.
 func (a *app) dial(t *tab) {
 	t.state, t.err, t.title = tabConnecting, "", ""
-	target := sshx.Target{
-		Address:  t.host.Address,
-		Port:     t.host.Port,
-		Username: t.host.Username,
+	chain, err := store.Chain(a.hosts, t.host)
+	if err != nil {
+		t.state, t.err = tabFailed, err.Error()
+		return
 	}
-	secret := ""
-	if a.store != nil {
-		secret = a.store.Secret(t.host.ID)
-	}
-	switch t.host.Auth {
-	case store.AuthKey:
-		target.KeyPath, target.Passphrase = t.host.KeyPath, secret
-	default:
-		target.Password = secret
+	target := a.target(t.host)
+	for _, j := range chain {
+		target.Jumps = append(target.Jumps, a.target(j))
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.cancel = cancel
@@ -59,6 +53,37 @@ func (a *app) dial(t *tab) {
 			a.attach(t, sess)
 		})
 	}()
+}
+
+// target is how to connect to h, with its stored password or passphrase.
+func (a *app) target(h store.Host) sshx.Target {
+	t := sshx.Target{Address: h.Address, Port: h.Port, Username: h.Username}
+	secret := ""
+	if a.store != nil {
+		secret = a.store.Secret(h.ID)
+	}
+	if h.Auth == store.AuthKey {
+		t.KeyPath, t.Passphrase = h.KeyPath, secret
+	} else {
+		t.Password = secret
+	}
+	return t
+}
+
+// route says how h is reached: "web → db → h", or "" when directly.
+func (a *app) route(h store.Host) string {
+	chain, err := store.Chain(a.hosts, h)
+	if err != nil {
+		return err.Error()
+	}
+	if len(chain) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(chain)+1)
+	for _, j := range chain {
+		names = append(names, j.Title())
+	}
+	return strings.Join(append(names, h.Title()), " → ")
 }
 
 // attach shows sess in t's terminal, on the main thread.
