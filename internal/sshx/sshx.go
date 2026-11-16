@@ -32,6 +32,11 @@ type Target struct {
 	// KeyPath is a private key file; Passphrase unlocks it when encrypted.
 	KeyPath    string
 	Passphrase string
+	// ConfirmHostKey, if set, is asked whether to trust a host key that
+	// known_hosts does not have yet, and the connection waits for its
+	// answer; it should give up when ctx ends. Without it, new keys are
+	// trusted and recorded.
+	ConfirmHostKey func(ctx context.Context, k HostKey) bool
 	// Jumps are the hosts to go through, as OpenSSH's ProxyJump: the first
 	// is dialed directly, each next one through the one before, and the
 	// target through the last.
@@ -106,7 +111,7 @@ func Connect(ctx context.Context, t Target, cols, rows int) (*Session, error) {
 // dialClient connects and authenticates to t: directly when via is nil,
 // otherwise through via's connection, as a direct-tcpip channel.
 func dialClient(ctx context.Context, via *ssh.Client, t Target) (*ssh.Client, error) {
-	cfg, err := clientConfig(t)
+	cfg, err := clientConfig(ctx, t)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +227,7 @@ func (s *Session) keepAlive() {
 	}
 }
 
-func clientConfig(t Target) (*ssh.ClientConfig, error) {
+func clientConfig(ctx context.Context, t Target) (*ssh.ClientConfig, error) {
 	var auths []ssh.AuthMethod
 	if t.KeyPath != "" {
 		signer, err := loadKey(t.KeyPath, t.Passphrase)
@@ -254,7 +259,7 @@ func clientConfig(t Target) (*ssh.ClientConfig, error) {
 	return &ssh.ClientConfig{
 		User:            user,
 		Auth:            auths,
-		HostKeyCallback: trustOnFirstUse(),
+		HostKeyCallback: checkHostKey(ctx, t.ConfirmHostKey),
 		Timeout:         15 * time.Second,
 	}, nil
 }
@@ -295,33 +300,84 @@ var KnownHostsPath = func() string {
 	return expandHome("~/.ssh/known_hosts")
 }
 
-// trustOnFirstUse checks host keys against known_hosts, records keys of
-// hosts it has never seen, and refuses keys that changed.
-func trustOnFirstUse() ssh.HostKeyCallback {
+// HostKey is a server's key that known_hosts does not have yet, for
+// Target.ConfirmHostKey.
+type HostKey struct {
+	Host        string // as known_hosts writes it: host, or [host]:port
+	Type        string // the key's algorithm, as ssh-ed25519
+	Fingerprint string // SHA256:…
+}
+
+// ErrHostKeyRejected is the error of a connection whose new host key was
+// not trusted.
+var ErrHostKeyRejected = errors.New("the host key was not trusted")
+
+// HostKeyChangedError is the error of a connection whose server's key is
+// not the one known_hosts has for it: someone may be in the middle.
+type HostKeyChangedError struct {
+	Host        string
+	Fingerprint string // the key the server has now
+	KnownHosts  string // the file that has the old key
+	Line        int    // where, in it
+}
+
+func (e *HostKeyChangedError) Error() string {
+	return fmt.Sprintf("HOST KEY CHANGED for %s (now %s): possible man-in-the-middle; fix %s:%d if expected",
+		e.Host, e.Fingerprint, e.KnownHosts, e.Line)
+}
+
+// checkHostKey checks host keys against known_hosts, refusing keys that
+// changed. A host it has never seen is recorded once confirm trusts its
+// key, or at once when confirm is nil.
+func checkHostKey(ctx context.Context, confirm func(context.Context, HostKey) bool) ssh.HostKeyCallback {
 	return func(hostname string, remote net.Addr, key ssh.PublicKey) error {
+		known, err := lookupHostKey(hostname, remote, key)
+		if err != nil || known {
+			return err
+		}
+		k := HostKey{Host: knownhosts.Normalize(hostname), Type: key.Type(), Fingerprint: ssh.FingerprintSHA256(key)}
+		// Not holding the lock while the user decides.
+		if confirm != nil && !confirm(ctx, k) {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return ErrHostKeyRejected
+		}
 		knownHostsMu.Lock()
 		defer knownHostsMu.Unlock()
-		path := KnownHostsPath()
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return err
-		}
-		if f, err := os.OpenFile(path, os.O_CREATE|os.O_RDONLY, 0o600); err == nil {
-			f.Close()
-		}
-		check, err := knownhosts.New(path)
-		if err != nil {
-			return err
-		}
-		err = check(hostname, remote, key)
-		if keyErr, ok := errors.AsType[*knownhosts.KeyError](err); ok {
-			if len(keyErr.Want) > 0 {
-				return fmt.Errorf("HOST KEY CHANGED for %s (now %s): possible man-in-the-middle; fix %s if expected",
-					hostname, ssh.FingerprintSHA256(key), path)
-			}
-			return appendKnownHost(path, hostname, key)
-		}
-		return err
+		return appendKnownHost(KnownHostsPath(), hostname, key)
 	}
+}
+
+// lookupHostKey reports whether known_hosts has key for hostname, false
+// when it has no key for it, and an error when it has another.
+func lookupHostKey(hostname string, remote net.Addr, key ssh.PublicKey) (bool, error) {
+	knownHostsMu.Lock()
+	defer knownHostsMu.Unlock()
+	path := KnownHostsPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return false, err
+	}
+	if f, err := os.OpenFile(path, os.O_CREATE|os.O_RDONLY, 0o600); err == nil {
+		f.Close()
+	}
+	check, err := knownhosts.New(path)
+	if err != nil {
+		return false, err
+	}
+	err = check(hostname, remote, key)
+	if keyErr, ok := errors.AsType[*knownhosts.KeyError](err); ok {
+		if len(keyErr.Want) > 0 {
+			return false, &HostKeyChangedError{
+				Host:        knownhosts.Normalize(hostname),
+				Fingerprint: ssh.FingerprintSHA256(key),
+				KnownHosts:  keyErr.Want[0].Filename,
+				Line:        keyErr.Want[0].Line,
+			}
+		}
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func appendKnownHost(path, hostname string, key ssh.PublicKey) error {

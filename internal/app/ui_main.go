@@ -64,6 +64,28 @@ func (a *app) cycleTab(d int) {
 	a.active = (a.active+1+d+n)%n - 1
 }
 
+// hostKeyView asks whether to trust a server never connected to before,
+// showing its key's fingerprint.
+func (a *app) hostKeyView(c *ui.Context, tb *tab) {
+	t := c.Theme()
+	k := tb.ask.key
+	ui.Column(c.Key("hostKey")).Grow(1).Center().Gap(12).Padding(24).Children(func() {
+		ui.Text(c, "New host "+k.Host).FontSize(16).Bold()
+		ui.Text(c, "MyGoTerm has not connected to this server before. Check that its key's fingerprint is the "+
+			"one the server's administrator gives, then trust it.").MaxWidth(520).TextAlign(ui.Center).TextColor(t.TextMuted)
+		ui.Text(c, k.Type).FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, k.Fingerprint).Font("monospace").Selectable()
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.Button(c.Key("distrust"), "Cancel").Clicked() {
+				tb.answerHostKey(false)
+			}
+			if ui.PrimaryButton(c.Key("trust"), "Trust & Connect").Clicked() {
+				tb.answerHostKey(true)
+			}
+		})
+	})
+}
+
 // sidebar lists the hosts.
 func (a *app) sidebar(c *ui.Context) {
 	t := c.Theme()
@@ -211,6 +233,10 @@ func (a *app) content(c *ui.Context) {
 	ui.Column(c.Key(tb.id)).Grow(1).Children(func() {
 		switch tb.state {
 		case tabConnecting:
+			if tb.ask != nil {
+				a.hostKeyView(c, tb)
+				break
+			}
 			ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 				ui.Spinner(c)
 				ui.Text(c, "Connecting to "+tb.host.Target()+"…").TextColor(t.TextMuted)
@@ -224,7 +250,11 @@ func (a *app) content(c *ui.Context) {
 			})
 		case tabFailed:
 			ui.Column(c).Grow(1).Center().Gap(12).Padding(24).Children(func() {
-				ui.Text(c, "Could not connect to "+tb.host.Target()).FontSize(16).Bold()
+				if tb.keyChanged {
+					ui.Text(c, "⚠ Host key changed for "+tb.host.Target()).FontSize(18).Bold().TextColor(t.Danger)
+				} else {
+					ui.Text(c, "Could not connect to "+tb.host.Target()).FontSize(16).Bold()
+				}
 				ui.Text(c, tb.err).TextColor(t.Danger).MaxWidth(560).TextAlign(ui.Center)
 				ui.Row(c).Gap(8).Children(func() {
 					if ui.Button(c.Key("edit"), "Edit Host…").Clicked() {

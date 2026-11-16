@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/plugins/terminal"
@@ -22,7 +23,7 @@ func (a *app) connect(h store.Host) {
 
 // dial connects t's host on a goroutine; the tab shows the outcome.
 func (a *app) dial(t *tab) {
-	t.state, t.err, t.title = tabConnecting, "", ""
+	t.state, t.err, t.title, t.keyChanged, t.ask = tabConnecting, "", "", false, nil
 	chain, err := store.Chain(a.hosts, t.host)
 	if err != nil {
 		t.state, t.err = tabFailed, err.Error()
@@ -34,6 +35,11 @@ func (a *app) dial(t *tab) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.cancel = cancel
+	confirm := func(ctx context.Context, k sshx.HostKey) bool { return a.askHostKey(ctx, t, k) }
+	target.ConfirmHostKey = confirm
+	for i := range target.Jumps {
+		target.Jumps[i].ConfirmHostKey = confirm
+	}
 	go func() {
 		sess, err := sshx.Connect(ctx, target, 120, 36)
 		a.post(func() {
@@ -47,12 +53,44 @@ func (a *app) dial(t *tab) {
 			cancel()
 			t.cancel = nil
 			if err != nil {
-				t.state, t.err = tabFailed, explain(err)
+				t.fail(err)
 				return
 			}
 			a.attach(t, sess)
 		})
 	}()
+}
+
+// askHostKey asks, in t, whether to trust a new host key, and waits for
+// the answer, or for ctx to end as the tab closes or stops connecting. It
+// runs on the connecting goroutine.
+func (a *app) askHostKey(ctx context.Context, t *tab, k sshx.HostKey) bool {
+	answer := make(chan bool, 1)
+	a.post(func() {
+		if ctx.Err() == nil {
+			t.ask = &hostKeyAsk{key: k, answer: answer}
+		}
+	})
+	select {
+	case ok := <-answer:
+		return ok
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// fail shows why connecting failed.
+func (t *tab) fail(err error) {
+	t.state, t.err = tabFailed, explain(err)
+	_, t.keyChanged = errors.AsType[*sshx.HostKeyChangedError](err)
+}
+
+// answerHostKey gives t's question its answer.
+func (t *tab) answerHostKey(trust bool) {
+	if t.ask != nil {
+		t.ask.answer <- trust
+		t.ask = nil
+	}
 }
 
 // target is how to connect to h, with its stored password or passphrase.
@@ -127,6 +165,7 @@ func (a *app) reconnect(t *tab) {
 
 // close stops t's connection and frees its terminal.
 func (t *tab) close() {
+	t.ask = nil
 	if t.cancel != nil {
 		t.cancel()
 		t.cancel = nil
@@ -158,7 +197,14 @@ func (a *app) closeTab(i int) {
 // explain says what went wrong in the user's words, keeping the cause.
 func explain(err error) string {
 	msg := err.Error()
+	if e, ok := errors.AsType[*sshx.HostKeyChangedError](err); ok {
+		return fmt.Sprintf("The server's host key is not the one saved for %s. Someone may be intercepting the connection, "+
+			"or the server was reinstalled.\nIts key is now %s.\nIf you know why it changed, remove line %d of %s "+
+			"(ssh-keygen -R %s) and connect again.", e.Host, e.Fingerprint, e.Line, e.KnownHosts, e.Host)
+	}
 	switch {
+	case errors.Is(err, sshx.ErrHostKeyRejected):
+		return "You did not trust the server's host key, so MyGoTerm did not log in."
 	case strings.Contains(msg, "unable to authenticate"):
 		return "Authentication failed: the username, password or key was refused. Edit the host to fix them.\n(" + msg + ")"
 	case strings.Contains(msg, "connection refused"):

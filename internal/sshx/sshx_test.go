@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -264,8 +265,58 @@ func TestTrustOnFirstUse(t *testing.T) {
 	other := newServer(t, "pw", nil)
 	os.WriteFile(path, []byte(strings.ReplaceAll(string(data), strconv.Itoa(srv.port), strconv.Itoa(other.port))), 0o600)
 	_, err := Connect(context.Background(), Target{Address: other.addr, Port: other.port, Username: "me", Password: "pw"}, 80, 24)
-	if err == nil || !strings.Contains(err.Error(), "HOST KEY CHANGED") {
+	changed, ok := errors.AsType[*HostKeyChangedError](err)
+	if !ok || !strings.Contains(err.Error(), "HOST KEY CHANGED") || changed.Line != 1 || changed.KnownHosts != path {
 		t.Fatalf("changed key: %v", err)
+	}
+}
+
+// ConfirmHostKey is asked about a new host only: refusing records
+// nothing and fails, trusting records the key, and a host known already
+// is not asked about again.
+func TestConfirmHostKey(t *testing.T) {
+	path := useTempKnownHosts(t)
+	srv := newServer(t, "pw", nil)
+	var asked []HostKey
+	answer := false
+	target := Target{Address: srv.addr, Port: srv.port, Password: "pw",
+		ConfirmHostKey: func(_ context.Context, k HostKey) bool {
+			asked = append(asked, k)
+			return answer
+		}}
+	if _, err := Connect(t.Context(), target, 80, 24); !errors.Is(err, ErrHostKeyRejected) {
+		t.Fatalf("refused: %v", err)
+	}
+	if data, _ := os.ReadFile(path); len(data) != 0 {
+		t.Fatalf("refused key recorded: %s", data)
+	}
+	answer = true
+	for range 2 {
+		s, err := Connect(t.Context(), target, 80, 24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+	}
+	want := HostKey{Host: "[127.0.0.1]:" + strconv.Itoa(srv.port), Type: "ssh-ed25519", Fingerprint: ssh.FingerprintSHA256(srv.hostKey.PublicKey())}
+	if len(asked) != 2 || asked[0] != want || asked[1] != want {
+		t.Fatalf("asked %+v, want twice %+v", asked, want)
+	}
+}
+
+// Canceling while the user is asked ends the connection with ctx's error.
+func TestConfirmHostKeyCanceled(t *testing.T) {
+	useTempKnownHosts(t)
+	srv := newServer(t, "pw", nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	_, err := Connect(ctx, Target{Address: srv.addr, Port: srv.port, Password: "pw",
+		ConfirmHostKey: func(ctx context.Context, _ HostKey) bool {
+			cancel()
+			<-ctx.Done()
+			return false
+		}}, 80, 24)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err %v", err)
 	}
 }
 

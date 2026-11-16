@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"mygoterm/internal/sshx"
 	"mygoterm/internal/store"
 )
 
@@ -231,5 +233,52 @@ Host orb
 	}
 	if r := a.route(app); r != "5.6.7.8 → bastion → app" {
 		t.Fatalf("route %q", r)
+	}
+}
+
+// A new host key is asked about in its tab: trusting answers the waiting
+// connection, and closing the tab instead stops the wait.
+func TestHostKeyQuestion(t *testing.T) {
+	a, tt := newTestApp(t)
+	posted := make(chan func(), 1)
+	a.postFn = func(f func()) { posted <- f }
+	tb := &tab{id: 1, host: store.Host{Address: "10.0.0.5"}, state: tabConnecting}
+	a.tabs, a.active = []*tab{tb}, 0
+	key := sshx.HostKey{Host: "10.0.0.5", Type: "ssh-ed25519", Fingerprint: "SHA256:abc"}
+
+	got := make(chan bool, 1)
+	go func() { got <- a.askHostKey(t.Context(), tb, key) }()
+	(<-posted)()
+	tt.Frame()
+	if !tt.HasText("SHA256:abc") {
+		t.Fatalf("texts %q", tt.Texts())
+	}
+	if err := tt.Click("Trust & Connect"); err != nil {
+		t.Fatal(err)
+	}
+	if !<-got || tb.ask != nil {
+		t.Fatal("trusting did not answer")
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() { got <- a.askHostKey(ctx, tb, key) }()
+	(<-posted)()
+	tb.cancel = cancel
+	a.closeTab(0)
+	if <-got {
+		t.Fatal("a closed tab trusted the key")
+	}
+}
+
+// A changed host key fails loudly, saying how to fix it.
+func TestHostKeyChangedMessage(t *testing.T) {
+	a, tt := newTestApp(t)
+	err := fmt.Errorf("jump host x: %w", &sshx.HostKeyChangedError{Host: "[h]:22", Fingerprint: "SHA256:new", KnownHosts: "/k", Line: 3})
+	tb := &tab{id: 1, host: store.Host{Address: "h"}}
+	tb.fail(err)
+	a.tabs, a.active = []*tab{tb}, 0
+	tt.Frame()
+	if !tt.HasText("⚠ Host key changed for h") || !strings.Contains(tb.err, "remove line 3 of /k") {
+		t.Fatalf("texts %q", tt.Texts())
 	}
 }

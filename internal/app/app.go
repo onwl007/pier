@@ -24,14 +24,25 @@ const (
 
 // tab is one session: a terminal connected to a host.
 type tab struct {
-	id     int
-	host   store.Host
-	title  string // the remote shell's title, once it sets one
-	state  tabState
-	err    string
+	id    int
+	host  store.Host
+	title string // the remote shell's title, once it sets one
+	state tabState
+	err   string
+	// keyChanged is set when connecting failed as the server's host key
+	// is not the one known: err then explains.
+	keyChanged bool
+	// ask is the new host key the connection waits to have trusted.
+	ask    *hostKeyAsk
 	term   *terminal.Terminal
 	sess   *sshx.Session
 	cancel context.CancelFunc // stops connecting
+}
+
+// hostKeyAsk is a question to the user: trust this host key?
+type hostKeyAsk struct {
+	key    sshx.HostKey
+	answer chan<- bool // buffered: answering never blocks
 }
 
 func (t *tab) label() string {
