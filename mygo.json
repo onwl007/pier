@@ -1,0 +1,9 @@
+{
+  "name": "MyGoTerm",
+  "identifier": "dev.local.mygoterm",
+  "version": "0.1.0",
+  "out": "build",
+  "macos": {
+    "minimumSystemVersion": "13.0"
+  }
+}

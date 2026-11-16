@@ -1,0 +1,129 @@
+package app
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"mygoterm/internal/store"
+)
+
+type memSecrets map[string][]byte
+
+func (m memSecrets) Set(k string, v []byte) error { m[k] = v; return nil }
+func (m memSecrets) Get(k string) ([]byte, error) {
+	if v, ok := m[k]; ok {
+		return v, nil
+	}
+	return nil, mygo.ErrSecretNotFound
+}
+func (m memSecrets) Delete(k string) error { delete(m, k); return nil }
+
+func newTestApp(t *testing.T) (*app, *ui.Tester) {
+	t.Helper()
+	s, err := store.OpenAt(context.Background(), filepath.Join(t.TempDir(), "hosts.db"), memSecrets{})
+	if err != nil {
+		t.Skipf("sqlite unavailable: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+	a := &app{active: -1, store: s, postFn: func(func()) {}}
+	a.reload()
+	return a, ui.NewTester(a.view, 1000, 640)
+}
+
+// ⌘N opens the form; "user@host" typed as the address saves both, and the
+// host's menu deletes it after asking.
+func TestAddAndDeleteHost(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.Key(ui.Cmd, ui.KeyN)
+	if !a.form.open {
+		t.Fatal("⌘N did not open the form")
+	}
+	tt.Type("root@10.0.0.9")
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if a.form.open || len(a.hosts) != 1 {
+		t.Fatalf("form open %v, hosts %+v, err %q", a.form.open, a.hosts, a.form.err)
+	}
+	if h := a.hosts[0]; h.Address != "10.0.0.9" || h.Username != "root" || h.Port != 22 {
+		t.Fatalf("saved %+v", h)
+	}
+	if err := tt.RightClick("10.0.0.9"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Delete…"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Delete"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.hosts) != 0 {
+		t.Fatalf("hosts after delete %+v", a.hosts)
+	}
+}
+
+// An empty address is refused, keeping the form open.
+func TestHostNeedsAddress(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.newHost()
+	tt.Frame()
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.form.open || a.form.err == "" || len(a.hosts) != 0 {
+		t.Fatalf("open %v err %q hosts %d", a.form.open, a.form.err, len(a.hosts))
+	}
+}
+
+// Closing a tab keeps the one shown when it is another, and moves to its
+// neighbor when it is the one shown.
+func TestCloseTab(t *testing.T) {
+	a := &app{active: 2}
+	for i := range 4 {
+		a.tabs = append(a.tabs, &tab{id: i})
+	}
+	a.closeTab(0) // before the active one
+	if a.active != 1 || a.tabs[a.active].id != 2 {
+		t.Fatalf("active %d", a.active)
+	}
+	a.closeTab(2) // the last, after it
+	if a.active != 1 || a.tabs[a.active].id != 2 {
+		t.Fatalf("active %d", a.active)
+	}
+	a.closeTab(1) // the active, the last one now
+	if a.active != 0 || a.tabs[0].id != 1 {
+		t.Fatalf("active %d", a.active)
+	}
+	a.closeTab(0)
+	if a.active != -1 {
+		t.Fatalf("active %d with no tabs", a.active)
+	}
+}
+
+// Fixing a host from its failed tab and connecting dials that tab again,
+// rather than opening another beside it (found driving the app).
+func TestEditFromFailedTabReusesIt(t *testing.T) {
+	a, tt := newTestApp(t)
+	h, err := a.store.Save(context.Background(), store.Host{Label: "box", Address: "127.0.0.1", Port: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.reload()
+	a.tabs = []*tab{{id: 1, host: h, state: tabFailed, err: "refused"}}
+	a.active = 0
+	tt.Frame()
+	if err := tt.Click("Edit Host…"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Save & Connect"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.tabs) != 1 || a.active != 0 || a.tabs[0].state != tabConnecting {
+		t.Fatalf("%d tabs, active %d, state %v", len(a.tabs), a.active, a.tabs[0].state)
+	}
+	a.tabs[0].close()
+}
