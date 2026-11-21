@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
+
+	"mygoterm/locales"
 )
 
 type sessionChoice struct {
@@ -27,19 +29,19 @@ func (a *app) sessionChoices() []sessionChoice {
 
 // Keep the terminal identity from the picker. A reconnect starts a new
 // shell, which must be selected before sending it any input.
-func chosenTerminals(choices []sessionChoice) ([]*terminal.Terminal, error) {
+func (a *app) chosenTerminals(m locales.Messages, choices []sessionChoice) ([]*terminal.Terminal, error) {
 	var targets []*terminal.Terminal
 	for _, c := range choices {
 		if !c.selected {
 			continue
 		}
 		if c.tab.state != tabConnected || c.tab.term != c.term {
-			return nil, errors.New(c.label + " has disconnected. Choose sessions again.")
+			return nil, errors.New(m.BroadcastErrDisconnected(c.label))
 		}
 		targets = append(targets, c.term)
 	}
 	if len(targets) == 0 {
-		return nil, errors.New("Choose a terminal session.")
+		return nil, errors.New(m.BroadcastErrNone())
 	}
 	return targets, nil
 }
@@ -68,9 +70,10 @@ func (a *app) chooseBroadcast() {
 
 func (a *app) broadcastPicker(c *ui.Context) {
 	b := &a.broadcast
+	m := a.msg(c)
 	ui.Modal(c, &b.choosing, func() {
 		ui.Column(c).Width(360).Gap(10).Children(func() {
-			ui.Text(c, "Broadcast input").Bold()
+			ui.Text(c, m.BroadcastTitle()).Bold()
 			ui.Scroll(c).MaxHeight(240).Children(func() {
 				ui.Column(c).Gap(4).Children(func() {
 					for i := range b.pending {
@@ -79,11 +82,11 @@ func (a *app) broadcastPicker(c *ui.Context) {
 					}
 				})
 			})
-			targets, err := chosenTerminals(b.pending)
-			ui.Text(c, "Select at least two connected sessions.").FontSize(12)
+			targets, err := a.chosenTerminals(m, b.pending)
+			ui.Text(c, m.BroadcastHint()).FontSize(12)
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				ui.Button(c, "Cancel").OnClick(func() { b.choosing = false; b.pending = nil })
-				ui.PrimaryButton(c, "Start broadcast").Disabled(err != nil || len(targets) < 2).OnClick(func() {
+				ui.Button(c, m.CommonCancel()).OnClick(func() { b.choosing = false; b.pending = nil })
+				ui.PrimaryButton(c, m.BroadcastStart()).Disabled(err != nil || len(targets) < 2).OnClick(func() {
 					b.choices, b.pending = b.pending, nil
 					b.err = ""
 					b.choosing, b.enabled = false, true
@@ -100,6 +103,7 @@ func (a *app) broadcastBar(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
+	m := a.msg(c)
 	var labels []string
 	for _, choice := range b.choices {
 		if choice.selected {
@@ -107,7 +111,7 @@ func (a *app) broadcastBar(c *ui.Context) {
 		}
 	}
 	send := func(suffix string) {
-		targets, err := chosenTerminals(b.choices)
+		targets, err := a.chosenTerminals(m, b.choices)
 		if err != nil {
 			b.err = err.Error()
 			return
@@ -124,17 +128,17 @@ func (a *app) broadcastBar(c *ui.Context) {
 		names := strings.Join(labels, ", ")
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			glyph(c, "antenna.radiowaves.left.and.right", iconBroadcast, 14, t.Accent)
-			ui.Text(c, "Broadcast to "+names).FontSize(12).FontWeight(500).Grow(1).SingleLine().Tooltip(names)
-			ui.Button(c, "Choose sessions…").OnClick(a.chooseBroadcast)
-			ui.Button(c, "Stop broadcast").OnClick(func() { a.broadcast = broadcastInput{} })
+			ui.Text(c, m.BroadcastTo(names)).FontSize(12).FontWeight(500).Grow(1).SingleLine().Tooltip(names)
+			ui.Button(c, m.BroadcastChoose()).OnClick(a.chooseBroadcast)
+			ui.Button(c, m.BroadcastStop()).OnClick(func() { a.broadcast = broadcastInput{} })
 		})
 		if b.err != "" {
 			ui.Text(c, b.err).FontSize(12).TextColor(t.Danger)
 		}
 		ui.Row(c).Gap(6).Children(func() {
-			ui.TextInput(c, &b.text).Bind(&b.field).Label("Broadcast text").Placeholder("Type for selected sessions").Grow(1).OnSubmit(func() { send("\r") })
-			ui.Button(c, "Send text").Disabled(b.text == "").OnClick(func() { send("") })
-			ui.PrimaryButton(c, "Send line").OnClick(func() { send("\r") })
+			ui.TextInput(c, &b.text).Bind(&b.field).Label(m.BroadcastTextLabel()).Placeholder(m.BroadcastPlaceholder()).Grow(1).OnSubmit(func() { send("\r") })
+			ui.Button(c, m.BroadcastSendText()).Disabled(b.text == "").OnClick(func() { send("") })
+			ui.PrimaryButton(c, m.BroadcastSendLine()).OnClick(func() { send("\r") })
 		})
 	})
 }

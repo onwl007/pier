@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"slices"
@@ -16,6 +15,7 @@ import (
 
 	"mygoterm/internal/sshx"
 	"mygoterm/internal/store"
+	"mygoterm/locales"
 )
 
 // connect opens a new tab connecting to h, and shows it.
@@ -61,7 +61,7 @@ func (a *app) dial(t *tab) {
 		target.OnHop = func(index int, endpoint string) {
 			a.post(func() {
 				if ctx.Err() == nil {
-					t.hopStatus = fmt.Sprintf("Hop %d of %d · %s", index+1, len(chain)+1, endpoint)
+					t.hopStatus = a.msg(nil).SessHopStatus(index+1, len(chain)+1, endpoint)
 					t.hopEndpoint = endpoint
 				}
 			})
@@ -78,7 +78,7 @@ func (a *app) dial(t *tab) {
 	configure(&target)
 	if t.host.ID == "" {
 		target.AskPassword = func() (string, error) {
-			answers, err := a.askChallenge(ctx, t, target.Name(), "", []string{"Password"}, []bool{false})
+			answers, err := a.askChallenge(ctx, t, target.Name(), "", []string{a.msg(nil).HostFormPassword()}, []bool{false})
 			if err != nil {
 				return "", err
 			}
@@ -101,7 +101,7 @@ func (a *app) dial(t *tab) {
 			cancel()
 			t.cancel = nil
 			if err != nil {
-				t.fail(err)
+				t.failWith(a.msg(nil), err)
 				if t.attempts > 0 && retryableDialError(err) {
 					a.scheduleReconnect(t)
 				}
@@ -160,9 +160,13 @@ func (a *app) askChallenge(ctx context.Context, t *tab, host, instruction string
 	}
 }
 
-// fail shows why connecting failed.
+// fail shows why connecting failed using default English messages.
 func (t *tab) fail(err error) {
-	t.state, t.err = tabFailed, explain(err)
+	t.failWith(locales.In(""), err)
+}
+
+func (t *tab) failWith(m locales.Messages, err error) {
+	t.state, t.err = tabFailed, explainFor(m, err)
 	_, t.keyChanged = errors.AsType[*sshx.HostKeyChangedError](err)
 }
 
@@ -417,25 +421,23 @@ func (a *app) closeTab(i int) {
 	}
 }
 
-// explain says what went wrong in the user's words, keeping the cause.
-func explain(err error) string {
+// explainFor says what went wrong in the user's language, keeping the cause.
+func explainFor(m locales.Messages, err error) string {
 	msg := err.Error()
 	if e, ok := errors.AsType[*sshx.HostKeyChangedError](err); ok {
-		return fmt.Sprintf("The server's host key is not the one saved for %s. Someone may be intercepting the connection, "+
-			"or the server was reinstalled.\nIts key is now %s.\nIf you know why it changed, remove line %d of %s "+
-			"(ssh-keygen -R %s) and connect again.", e.Host, e.Fingerprint, e.Line, e.KnownHosts, e.Host)
+		return m.SessExplainHostKeyChanged(e.Host, e.Fingerprint, e.Line, e.KnownHosts)
 	}
 	switch {
 	case errors.Is(err, sshx.ErrHostKeyRejected):
-		return "You did not trust the server's host key, so MyGoTerm did not log in."
+		return m.SessExplainHostKeyRejected()
 	case strings.Contains(msg, "unable to authenticate"):
-		return "Authentication failed: the username, password or key was refused. Edit the host to fix them.\n(" + msg + ")"
+		return m.SessExplainAuthFailed(msg)
 	case strings.Contains(msg, "connection refused"):
-		return "Nothing accepts SSH connections at this address and port.\n(" + msg + ")"
+		return m.SessExplainConnRefused(msg)
 	case strings.Contains(msg, "i/o timeout"), errors.Is(err, context.DeadlineExceeded):
-		return "The host did not answer in time: check the address, the network or a firewall.\n(" + msg + ")"
+		return m.SessExplainTimeout(msg)
 	case strings.Contains(msg, "no such host"):
-		return "The address could not be found.\n(" + msg + ")"
+		return m.SessExplainNoSuchHost(msg)
 	}
 	return msg
 }

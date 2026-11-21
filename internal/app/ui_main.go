@@ -15,6 +15,7 @@ import (
 )
 
 func (a *app) view(c *ui.Context) {
+	a.locale = c.Locale()
 	c.SetTheme(appTheme(c.Theme().Dark))
 	t := c.Theme()
 	p := palette(t)
@@ -98,24 +99,24 @@ func (a *app) cycleTab(c *ui.Context, d int) {
 func (a *app) hostKeyView(c *ui.Context, tb *tab) {
 	t := c.Theme()
 	p := palette(t)
+	m := a.msg(c)
 	k := tb.ask.key
 	ui.Column(c.Key("hostKey")).Grow(1).Center().Padding(24).Background(p.canvas).Children(func() {
 		ui.Column(c).Width(480).Padding(24).Gap(14).Radius(12).Background(p.elevated).Border(1, p.border).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(44, 44).Radius(12).Background(p.accentSoft).Center().Children(func() {
 				glyph(c, "checkmark.shield", iconShield, 22, t.Accent)
 			})
-			ui.Text(c, "New host "+k.Host).FontSize(17).FontWeight(600)
-			ui.Text(c, "MyGoTerm has not connected to this server before. Check that its key's fingerprint is the "+
-				"one the server's administrator gives, then trust it.").TextAlign(ui.Center).TextColor(t.TextMuted)
+			ui.Text(c, m.SessNewHostTitle(k.Host)).FontSize(17).FontWeight(600)
+			ui.Text(c, m.SessNewHostBody()).TextAlign(ui.Center).TextColor(t.TextMuted)
 			ui.Column(c).FillWidth().Padding(10, 12).Gap(4).Radius(8).Background(t.Surface).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, k.Type).FontSize(11).TextColor(t.TextMuted)
 				ui.Text(c, k.Fingerprint).Font("monospace").FontSize(12).Selectable()
 			})
 			ui.Row(c).Gap(8).Padding(4, 0, 0, 0).Children(func() {
-				if ui.Button(c.Key("distrust"), "Cancel").Clicked() {
+				if ui.Button(c.Key("distrust"), m.CommonCancel()).Clicked() {
 					tb.answerHostKey(false)
 				}
-				if ui.PrimaryButton(c.Key("trust"), "Trust & Connect").Clicked() {
+				if ui.PrimaryButton(c.Key("trust"), m.SessTrustConnect()).Clicked() {
 					tb.answerHostKey(true)
 				}
 			})
@@ -143,6 +144,7 @@ type draggedHost string
 func (a *app) tabBar(c *ui.Context) {
 	t := c.Theme()
 	p := palette(t)
+	m := a.msg(c)
 	bar := c.TitleBar()
 	h := max(bar.Height, tabBarHeight)
 	leftPad := float32(10)
@@ -154,14 +156,14 @@ func (a *app) tabBar(c *ui.Context) {
 	ui.Row(c.Key("tabbar")).Height(h).Padding(0, rightPad, 0, leftPad).Gap(4).AlignItems(ui.Center).
 		DragWindow().Children(func() {
 		if a.sidebarHidden {
-			ghostIconButton(c, "showSidebar", "Show sidebar", "Show sidebar ("+modKey()+"\\)",
+			ghostIconButton(c, "showSidebar", m.SidebarShow(), m.SidebarShowTip(modKey()),
 				"sidebar.leading", iconSidebar, false, t.TextMuted, func() { a.sidebarHidden = false })
 		}
 
-		a.tabButton(c, -1, "home", "house", iconHome, "Vault", tabConnected)
+		a.tabButton(c, -1, "home", "house", iconHome, m.TabVault(), tabConnected)
 
 		if a.sidebarHidden {
-			ghostIconButton(c, "tabLocal", "Local shell", "New local shell",
+			ghostIconButton(c, "tabLocal", m.SidebarLocalShell(), m.SidebarNewLocalShellTip(),
 				"terminal", iconTerminal, false, t.TextMuted, a.localShell)
 		}
 
@@ -177,7 +179,7 @@ func (a *app) tabBar(c *ui.Context) {
 			a.tabButton(c, i, tb.id, sfName, fb, a.tabLabel(i), tb.state)
 		}
 
-		ghostIconButton(c, "tabQuick", "Quick connect", "Quick connect ("+modKey()+"T)",
+		ghostIconButton(c, "tabQuick", m.TabQuickConnect(), m.TabQuickConnectTip(modKey()),
 			"plus", iconPlus, false, t.TextMuted, a.quickConnect)
 
 		ui.Spacer(c)
@@ -186,36 +188,36 @@ func (a *app) tabBar(c *ui.Context) {
 		if a.active >= 0 && a.active < len(a.tabs) {
 			tb := a.tabs[a.active]
 			if tb.state == tabConnected {
-				toolbarChip(c, "tabSnippets", "Snippets", "Snippets", "Run snippet",
+				toolbarChip(c, "tabSnippets", m.SidebarSnippets(), m.SidebarSnippets(), m.TabSnippetsTip(),
 					"chevron.left.forwardslash.chevron.right", iconCode, false, t.TextMuted, a.openSnippets)
 				if tb.sess != nil {
 					if tb.files != nil && tb.files.visible {
-						toolbarChip(c, "tabTerm", "Terminal", "Terminal", "Back to terminal",
+						toolbarChip(c, "tabTerm", m.TabTerminal(), m.TabTerminal(), m.TabTerminalTip(),
 							"terminal", iconTerminal, true, t.Accent, func() { tb.files.visible = false })
 					} else {
-						toolbarChip(c, "tabSFTP", "SFTP", "SFTP", "Browse SFTP files",
+						toolbarChip(c, "tabSFTP", m.TabSFTP(), m.TabSFTP(), m.TabSFTPTip(),
 							"folder", iconFolder, false, t.TextMuted, a.openFiles)
 					}
 					activeCount := a.tabActiveForwardCount(tb)
-					fwdCaption := "Forwards"
+					fwdCaption := m.TabForwards()
 					fwdTint := t.TextMuted
 					fwdActive := false
 					if activeCount > 0 {
-						fwdCaption = fmt.Sprintf("Forwards (%d)", activeCount)
+						fwdCaption = m.TabForwardsCount(activeCount)
 						fwdTint = t.Success
 						fwdActive = true
 					}
-					toolbarChip(c, "forwards", "Port forwards", fwdCaption, "Port forwards",
+					toolbarChip(c, "forwards", m.TabPortForwards(), fwdCaption, m.TabPortForwards(),
 						"arrow.up.right", iconForward, fwdActive, fwdTint, a.openForwards)
 				}
-				ghostIconButton(c, "tabSplit", "Split right", "Split terminal right",
+				ghostIconButton(c, "tabSplit", m.TabSplitRight(), m.TabSplitRightTip(),
 					"rectangle.split.2x1", iconSplitRight, tb.split != nil, ui.Transparent, func() { a.splitTab(c, tb, false) })
 				if tb.log != nil {
 					a.logControls(c, tb)
 				}
 			}
 		} else {
-			toolbarChip(c, "tabPalette", "Commands", modKey()+"K", "Command palette ("+modKey()+"K)",
+			toolbarChip(c, "tabPalette", m.TabCommands(), modKey()+"K", m.TabCommandsTip(modKey()),
 				"magnifyingglass", iconSearch, false, t.TextMuted, a.commandPalette)
 		}
 	})
@@ -235,6 +237,7 @@ func (a *app) tabActiveForwardCount(tb *tab) int {
 func (a *app) tabButton(c *ui.Context, i int, key any, sfName string, ic *ui.SVG, label string, state tabState) {
 	t := c.Theme()
 	p := palette(t)
+	m := a.msg(c)
 	active := a.active == i
 	b := ui.ButtonBase(c.Key(key)).Label(label).Height(28).Padding(0, 9).Radius(6).Gap(6).AlignItems(ui.Center).MaxWidth(210).Shrink(0)
 	switch {
@@ -245,19 +248,19 @@ func (a *app) tabButton(c *ui.Context, i int, key any, sfName string, ic *ui.SVG
 	}
 	if i >= 0 {
 		tb := a.tabs[i]
-		b.ContextMenu(func(m *ui.Menu) {
+		b.ContextMenu(func(menu *ui.Menu) {
 			if tb.split == nil && a.active >= 0 && a.active != i && a.tabs[a.active].split == nil {
-				if m.Item("Split with current tab").Chosen() {
+				if menu.Item(m.TabSplitWithCurrent()).Chosen() {
 					a.pairTabs(c, a.tabs[a.active], tb, false)
 				}
 			}
-			if m.Item("Split right").Chosen() {
+			if menu.Item(m.TabSplitRight()).Chosen() {
 				a.splitTab(c, tb, false)
 			}
-			if m.Item("Split below").Chosen() {
+			if menu.Item(m.TabSplitBelow()).Chosen() {
 				a.splitTab(c, tb, true)
 			}
-			if tb.split != nil && m.Item("Unsplit").Chosen() {
+			if tb.split != nil && menu.Item(m.TabUnsplit()).Chosen() {
 				tb.split.detach()
 				a.selectTab(c, i)
 			}
@@ -287,7 +290,7 @@ func (a *app) tabButton(c *ui.Context, i int, key any, sfName string, ic *ui.SVG
 		}
 		ui.Text(c, label).FontSize(12).FontWeight(weight).TextColor(textCol).SingleLine().Shrink(1)
 		if i >= 0 {
-			x := ui.ButtonBase(c.Key("close")).Label("Close tab").Size(16, 16).Center().Radius(4)
+			x := ui.ButtonBase(c.Key("close")).Label(m.TabClose()).Size(16, 16).Center().Radius(4)
 			if x.Hovered() {
 				x.Background(p.hover)
 			}
@@ -383,6 +386,7 @@ func (a *app) splitTab(c *ui.Context, tb *tab, stacked bool) {
 func (a *app) sessionPane(c *ui.Context, tb *tab) {
 	t := c.Theme()
 	p := palette(t)
+	m := a.msg(c)
 	ui.Column(c.Key(tb.id)).Bind(&tb.pane).Grow(1).Children(func() {
 		if tb.hopStatus != "" && (tb.state == tabConnecting || tb.state == tabFailed) {
 			ui.Row(c).Padding(6, 14).Background(t.Surface).AlignItems(ui.Center).Gap(8).Children(func() {
@@ -396,7 +400,7 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 			if ch := tb.challenge; ch != nil {
 				ui.Column(c.Key(ch)).Grow(1).Center().Padding(24).Background(p.canvas).Children(func() {
 					ui.Column(c).Width(420).Padding(22).Gap(12).Radius(12).Background(p.elevated).Border(1, p.border).Children(func() {
-						sheetHeader(c, "Authenticate to "+ch.host, ch.instruction)
+						sheetHeader(c, m.SessAuthTo(ch.host), ch.instruction)
 						ui.Scroll(c).MaxHeight(260).Children(func() {
 							ui.Column(c).Gap(8).Children(func() {
 								for i, question := range ch.questions {
@@ -412,8 +416,8 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 							})
 						})
 						ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-							ui.Button(c, "Cancel").OnClick(func() { tb.close(); tb.state, tb.err = tabFailed, "Canceled." })
-							ui.PrimaryButton(c, "Continue").OnClick(func() { tb.challenge = nil; ch.reply <- ch.answers })
+							ui.Button(c, m.CommonCancel()).OnClick(func() { tb.close(); tb.state, tb.err = tabFailed, m.SessCanceled() })
+							ui.PrimaryButton(c, m.CommonContinue()).OnClick(func() { tb.challenge = nil; ch.reply <- ch.answers })
 						})
 					})
 				})
@@ -425,13 +429,13 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 			}
 			ui.Column(c).Grow(1).Center().Gap(12).Background(p.canvas).Children(func() {
 				ui.Spinner(c)
-				ui.Text(c, "Connecting to "+tb.host.Target()+"…").FontSize(13.5).FontWeight(500)
+				ui.Text(c, m.SessConnectingTo(tb.host.Target())).FontSize(13.5).FontWeight(500)
 				if r := a.route(tb.host); r != "" {
-					ui.Text(c, "Via "+r).FontSize(12).TextColor(t.TextMuted)
+					ui.Text(c, m.InspViaRoute(r)).FontSize(12).TextColor(t.TextMuted)
 				}
-				if ui.Button(c.Key("cancel"), "Cancel").Clicked() {
+				if ui.Button(c.Key("cancel"), m.CommonCancel()).Clicked() {
 					tb.close()
-					tb.state, tb.err = tabFailed, "Canceled."
+					tb.state, tb.err = tabFailed, m.SessCanceled()
 				}
 			})
 		case tabFailed:
@@ -445,24 +449,24 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 						if tb.hopEndpoint != "" {
 							endpoint = tb.hopEndpoint
 						}
-						ui.Text(c, "⚠ Host key changed for "+endpoint).FontSize(17).FontWeight(600).TextColor(t.Danger)
+						ui.Text(c, m.SessKeyChanged(endpoint)).FontSize(17).FontWeight(600).TextColor(t.Danger)
 					} else {
-						message := "Could not connect to " + tb.host.Target()
+						message := m.SessCouldNotConnect(tb.host.Target())
 						if tb.local {
-							message = "Could not open local shell"
+							message = m.SessCouldNotOpenLocal()
 						}
 						ui.Text(c, message).FontSize(16).FontWeight(600)
 					}
 					ui.Text(c, tb.err).FontSize(12.5).TextColor(t.Danger).TextAlign(ui.Center)
 					ui.Row(c).Gap(8).Padding(4, 0, 0, 0).Children(func() {
-						if tb.host.ID != "" && ui.Button(c.Key("edit"), "Edit Host…").Clicked() {
+						if tb.host.ID != "" && ui.Button(c.Key("edit"), m.SessEditHost()).Clicked() {
 							if h, ok := a.hostByID(tb.host.ID); ok {
 								a.editHost(h)
 								a.form.retry = tb
 							}
 						}
 						a.pendingRetry(c, tb)
-						if ui.PrimaryButton(c.Key("retry"), "Retry").Clicked() {
+						if ui.PrimaryButton(c.Key("retry"), m.CommonRetry()).Clicked() {
 							tb.attempts = 0
 							a.reconnect(tb)
 						}
@@ -480,17 +484,17 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 					closeFind := func() { tb.finding = false; tb.findText = ""; tb.term.EndSearch(); tb.terminalField.Focus(c) }
 					ui.Row(c.Key("find")).AlignItems(ui.Center).Padding(6, 12).Gap(6).Background(t.Surface).Children(func() {
 						glyph(c, "magnifyingglass", iconSearch, 13, t.TextMuted)
-						ui.TextInput(c, &tb.findText).Bind(&tb.findField).Placeholder("Find in terminal").Grow(1).OnChange(func() { tb.term.Search(tb.findText) }).OnSubmit(tb.term.SearchNext)
+						ui.TextInput(c, &tb.findText).Bind(&tb.findField).Placeholder(m.SessFindPlaceholder()).Grow(1).OnChange(func() { tb.term.Search(tb.findText) }).OnSubmit(tb.term.SearchNext)
 						status := tb.term.SearchStatus()
 						monoPill(c, fmt.Sprintf("%d / %d", status.Selected, status.Total), p.elevated, t.TextMuted)
-						ui.Button(c, "Previous").OnClick(tb.term.SearchPrevious)
-						ui.Button(c, "Next").OnClick(tb.term.SearchNext)
-						ui.Button(c, "Done").OnClick(closeFind)
+						ui.Button(c, m.CommonPrevious()).OnClick(tb.term.SearchPrevious)
+						ui.Button(c, m.CommonNext()).OnClick(tb.term.SearchNext)
+						ui.Button(c, m.CommonDone()).OnClick(closeFind)
 						c.OnShortcut(0, ui.KeyEscape, closeFind)
 					})
 					ui.Divider(c)
 				}
-				view := terminal.View(c.Key("term"), tb.term).Label("Terminal " + a.tabLabel(slices.Index(a.tabs, tb))).Bind(&tb.terminalField).Grow(1)
+				view := terminal.View(c.Key("term"), tb.term).Label(m.TabTerminal() + " " + a.tabLabel(slices.Index(a.tabs, tb))).Bind(&tb.terminalField).Grow(1)
 				if tb == a.tabs[a.active] {
 					view.AutoFocus()
 				}
@@ -502,13 +506,13 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 				ui.Divider(c)
 				ui.Row(c).Padding(8, 14).Gap(10).AlignItems(ui.Center).Background(t.Danger.Alpha(0.11)).Children(func() {
 					dot(c, 7, t.Danger)
-					message := "Disconnected from " + tb.host.Target()
+					message := m.SessDisconnected(tb.host.Target())
 					if tb.local {
-						message = "Local shell exited"
+						message = m.SessLocalExited()
 					}
 					ui.Text(c, message).FontSize(12.5).FontWeight(500).Grow(1)
 					a.pendingRetry(c, tb)
-					if ui.PrimaryButton(c.Key("reconnect"), "Reconnect").Clicked() {
+					if ui.PrimaryButton(c.Key("reconnect"), m.SessReconnect()).Clicked() {
 						tb.attempts = 0
 						a.reconnect(tb)
 					}
@@ -521,6 +525,7 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 // terminalStatusBar shows an ultra-slim 26px bar only when forwards, logging, or jump info is active.
 func (a *app) terminalStatusBar(c *ui.Context, tb *tab) {
 	t := c.Theme()
+	m := a.msg(c)
 	var activeForwards []string
 	for _, r := range tb.rules {
 		if f := a.forwardRuns[r.ID]; f != nil && f.cancel != nil {
@@ -557,11 +562,11 @@ func (a *app) terminalStatusBar(c *ui.Context, tb *tab) {
 		if logPath != "" {
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				dot(c, 6, t.Danger)
-				ui.Text(c, "REC · "+filepath.Base(logPath)).FontSize(11).FontWeight(500).TextColor(t.Danger).SingleLine()
+				ui.Text(c, m.SessRecPrefix(filepath.Base(logPath))).FontSize(11).FontWeight(500).TextColor(t.Danger).SingleLine()
 			})
 		}
 		if route != "" {
-			ui.Text(c, "Via "+route).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, m.InspViaRoute(route)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
 		ui.Spacer(c)
 		cols, rows := tb.term.Size()
@@ -571,8 +576,9 @@ func (a *app) terminalStatusBar(c *ui.Context, tb *tab) {
 
 func (a *app) pendingRetry(c *ui.Context, t *tab) {
 	if t.retryTimer != nil {
-		ui.Text(c, fmt.Sprintf("Reconnect attempt %d of 4 pending", t.attempts)).FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Button(c.Key("stopRetry"), "Stop retrying").OnClick(func() { t.stopRetry(); t.attempts = 0 })
+		m := a.msg(c)
+		ui.Text(c, m.SessRetryPending(t.attempts)).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Button(c.Key("stopRetry"), m.SessStopRetry()).OnClick(func() { t.stopRetry(); t.attempts = 0 })
 	}
 }
 
@@ -587,10 +593,10 @@ func homeSSH() string {
 // tabLabel is the label of the tab at i, numbered after the first of
 // tabs labeled the same, as "web (2)".
 func (a *app) tabLabel(i int) string {
-	label := a.tabs[i].label()
+	label := a.tabs[i].label(a.msg(nil).SidebarLocalShell())
 	n := 1
 	for _, t := range a.tabs[:i] {
-		if t.label() == label {
+		if t.label(a.msg(nil).SidebarLocalShell()) == label {
 			n++
 		}
 	}

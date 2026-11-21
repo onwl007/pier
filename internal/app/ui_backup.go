@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 
 	"github.com/egoist/mygo"
@@ -21,7 +20,7 @@ func (a *app) openBackup() {
 		return
 	}
 	if a.store == nil {
-		a.toast = "The database is not open."
+		a.toast = a.msg(nil).CommonDbNotOpen()
 		return
 	}
 	a.backup = &backupDialog{open: true}
@@ -30,15 +29,19 @@ func (a *app) openBackup() {
 func (a *app) chooseBackup(d *backupDialog) {
 	mode := d.mode
 	win := a.win
+	m := a.msg(nil)
+	filterName := m.BackupFileFilter()
+	saveTitle := m.BackupSaveDialogTitle()
+	openTitle := m.BackupOpenDialogTitle()
 	go func() {
 		var path string
 		var err error
-		filters := []mygo.FileFilter{{Name: "MyGoTerm encrypted backup", Extensions: []string{"mgtbackup"}}}
+		filters := []mygo.FileFilter{{Name: filterName, Extensions: []string{"mgtbackup"}}}
 		if mode == 0 {
-			path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: win, Title: "Save encrypted backup", DefaultPath: "MyGoTerm.mgtbackup", Filters: filters})
+			path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: win, Title: saveTitle, DefaultPath: "MyGoTerm.mgtbackup", Filters: filters})
 		} else {
 			var paths []string
-			paths, err = mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Open encrypted backup", Filters: filters})
+			paths, err = mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: openTitle, Filters: filters})
 			if len(paths) > 0 {
 				path = paths[0]
 			}
@@ -61,16 +64,17 @@ func (a *app) runBackup(d *backupDialog) {
 	if d.busy {
 		return
 	}
+	m := a.msg(nil)
 	if d.path == "" {
-		d.err = "Choose a backup file."
+		d.err = m.BackupErrChoose()
 		return
 	}
 	if d.password == "" {
-		d.err = "Enter the backup password."
+		d.err = m.BackupErrPassword()
 		return
 	}
 	if d.mode == 0 && d.password != d.confirmation {
-		d.err = "The passwords do not match."
+		d.err = m.BackupErrMismatch()
 		return
 	}
 	path, password, mode := d.path, d.password, d.mode
@@ -80,13 +84,13 @@ func (a *app) runBackup(d *backupDialog) {
 	d.confirmation = ""
 	go func() {
 		var err error
-		message := "Encrypted backup saved."
+		message := m.BackupSavedToast()
 		if mode == 0 {
 			err = a.store.ExportBackup(context.Background(), path, password)
 		} else {
 			var n int
 			n, err = a.store.ImportBackup(context.Background(), path, password)
-			message = fmt.Sprintf("Restored %d records.", n)
+			message = m.BackupRestoredToast(n)
 		}
 		a.post(func() {
 			if err == nil && mode != 0 {
@@ -113,39 +117,40 @@ func (a *app) backupView(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
+	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
 		ui.Column(c).Width(470).Gap(14).Children(func() {
-			sheetHeader(c, "Encrypted backup", "Argon2id + secretbox encrypted portable .mgtbackup archive.")
+			sheetHeader(c, m.BackupTitle(), m.BackupSub())
 			if d.busy {
 				ui.Row(c).Padding(16).Center().Children(func() { ui.Spinner(c) })
 				return
 			}
-			ui.Segmented(c, &d.mode, "Export", "Restore").OnChange(func() { d.path = ""; d.password = ""; d.confirmation = ""; d.err = "" })
-			desc := "Includes saved hosts, groups, snippets, forwards, passwords and library keys. External key files are referenced by path."
+			ui.Segmented(c, &d.mode, m.BackupExport(), m.BackupRestore()).OnChange(func() { d.path = ""; d.password = ""; d.confirmation = ""; d.err = "" })
+			desc := m.BackupExportDesc()
 			if d.mode != 0 {
-				desc = "Restore missing records. Records already present keep their current values."
+				desc = m.BackupRestoreDesc()
 			}
 			ui.Text(c, desc).FontSize(12).TextColor(t.TextMuted)
-			insetCard(c, "ARCHIVE & PASSWORD", func() {
+			insetCard(c, m.BackupSecArchive(), func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Button(c, "Choose file…").OnClick(func() { a.chooseBackup(d) })
+					ui.Button(c, m.BackupChooseFile()).OnClick(func() { a.chooseBackup(d) })
 					if d.path != "" {
 						ui.Text(c, filepath.Base(d.path)).Font("monospace").FontSize(12).Tooltip(d.path).SingleLine()
 					}
 				})
-				ui.TextInput(c, &d.password).Password().Label("Backup password").Placeholder("Backup password").OnChange(func() { d.err = "" })
+				ui.TextInput(c, &d.password).Password().Label(m.BackupPassword()).Placeholder(m.BackupPassword()).OnChange(func() { d.err = "" })
 				if d.mode == 0 {
-					ui.TextInput(c, &d.confirmation).Password().Label("Confirm password").Placeholder("Confirm password").OnChange(func() { d.err = "" })
+					ui.TextInput(c, &d.confirmation).Password().Label(m.BackupConfirmPassword()).Placeholder(m.BackupConfirmPassword()).OnChange(func() { d.err = "" })
 				}
 			})
 			if d.err != "" {
 				ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
 			}
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				ui.Button(c, "Cancel").OnClick(func() { d.open = false })
-				label := "Export backup"
+				ui.Button(c, m.CommonCancel()).OnClick(func() { d.open = false })
+				label := m.BackupExportAction()
 				if d.mode != 0 {
-					label = "Restore backup"
+					label = m.BackupRestoreAction()
 				}
 				ui.PrimaryButton(c, label).OnClick(func() { a.runBackup(d) })
 			})

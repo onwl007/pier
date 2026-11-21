@@ -62,12 +62,12 @@ type hostKeyAsk struct {
 	answer chan<- bool // buffered: answering never blocks
 }
 
-func (t *tab) label() string {
+func (t *tab) label(localLabel string) string {
 	if t.title != "" {
 		return t.title
 	}
 	if t.local {
-		return "Local shell"
+		return localLabel
 	}
 	return t.host.Title()
 }
@@ -121,6 +121,12 @@ type app struct {
 
 	// postFn, if set, replaces post, as in tests, which have no window.
 	postFn func(func())
+
+	// locale tracks the active UI locale from the latest frame; getLocaleFn
+	// and setLocaleFn allow tests to override mygo.App's locale hooks.
+	locale      string
+	getLocaleFn func() string
+	setLocaleFn func(string)
 }
 
 // post runs fn on the main thread and redraws the window.

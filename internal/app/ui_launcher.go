@@ -29,6 +29,7 @@ func (a *app) commandPalette() { a.launcher = launcher{open: true, commands: tru
 // quickHost resolves a saved label or a destination. Only an exact endpoint
 // match reuses credentials. Multiple profiles require an explicit choice.
 func (a *app) quickHost(input string) (store.Host, error) {
+	m := a.msg(nil)
 	input = strings.TrimSpace(input)
 	var matches []store.Host
 	for _, h := range a.hosts {
@@ -39,7 +40,7 @@ func (a *app) quickHost(input string) (store.Host, error) {
 	if len(matches) == 1 {
 		return matches[0], nil
 	}
-	ambiguous := errors.New("Several saved hosts match. Choose the host in the sidebar.")
+	ambiguous := errors.New(m.LauncherErrAmbiguous())
 	if len(matches) > 1 {
 		return store.Host{}, ambiguous
 	}
@@ -47,18 +48,18 @@ func (a *app) quickHost(input string) (store.Host, error) {
 	spec := input
 	if user, address, ok := strings.Cut(input, "@"); ok {
 		if user == "" || strings.ContainsAny(user, "/:[]") {
-			return h, errors.New("Enter a valid username.")
+			return h, errors.New(m.LauncherErrUser())
 		}
 		h.Username, spec = user, address
 	}
 	if spec == "" || strings.ContainsAny(spec, "/@?#") || strings.ContainsFunc(input, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
-		return h, errors.New("Enter a hostname or user@host:port.")
+		return h, errors.New(m.LauncherErrSpec())
 	}
 	switch {
 	case strings.HasPrefix(spec, "[") && strings.HasSuffix(spec, "]"):
 		h.Address = spec[1 : len(spec)-1]
 		if ip, err := netip.ParseAddr(h.Address); err != nil || !ip.Is6() {
-			return h, errors.New("Brackets enclose an IPv6 address.")
+			return h, errors.New(m.LauncherErrIPv6())
 		}
 	case strings.Contains(spec, ":"):
 		if _, err := netip.ParseAddr(spec); err == nil {
@@ -67,21 +68,21 @@ func (a *app) quickHost(input string) (store.Host, error) {
 		}
 		address, port, err := net.SplitHostPort(spec)
 		if err != nil || address == "" {
-			return h, errors.New("Enter host:port or [IPv6]:port.")
+			return h, errors.New(m.LauncherErrHostPort())
 		}
 		if strings.HasPrefix(spec, "[") {
 			if ip, err := netip.ParseAddr(address); err != nil || !ip.Is6() {
-				return h, errors.New("Brackets enclose an IPv6 address.")
+				return h, errors.New(m.LauncherErrIPv6())
 			}
 		}
 		n, err := strconv.ParseUint(port, 10, 16)
 		if err != nil || n == 0 {
-			return h, errors.New("Enter a port from 1 to 65535.")
+			return h, errors.New(m.LauncherErrPortRange())
 		}
 		h.Address, h.Port = address, int(n)
 	default:
 		if strings.ContainsAny(spec, "[]") {
-			return h, errors.New("Invalid hostname.")
+			return h, errors.New(m.LauncherErrHostname())
 		}
 		h.Address = spec
 	}
@@ -122,6 +123,7 @@ type launcherCommand struct {
 	label string
 	sub   string
 	kbd   string
+	alias string
 	run   func()
 }
 
@@ -129,77 +131,79 @@ func (a *app) launcherView(c *ui.Context) {
 	d := &a.launcher
 	t := c.Theme()
 	p := palette(t)
-	m := modKey()
+	mod := modKey()
+	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
 		ui.Column(c.Key(d.commands)).Width(500).Gap(12).Children(func() {
 			if !d.commands {
-				sheetHeader(c, "Quick connect", "Connect to a saved host name or ad-hoc user@host:port")
+				sheetHeader(c, m.LauncherQuickTitle(), m.LauncherQuickSubtitle())
 				ui.Row(c).Padding(4, 10).Gap(8).Radius(8).Background(t.Surface).Border(1, p.border).AlignItems(ui.Center).Children(func() {
 					glyph(c, "terminal", iconTerminal, 15, t.Accent)
-					ui.TextInput(c, &d.query).Placeholder("Saved host or user@host:port").AutoFocus().Grow(1).OnSubmit(a.launchConnection)
+					ui.TextInput(c, &d.query).Placeholder(m.LauncherQuickPlaceholder()).AutoFocus().Grow(1).OnSubmit(a.launchConnection)
 				})
 				if d.err != "" {
 					ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
 				}
 				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-					ui.Button(c, "Cancel").OnClick(func() { d.open = false })
-					ui.PrimaryButton(c, "Connect").OnClick(a.launchConnection)
+					ui.Button(c, m.CommonCancel()).OnClick(func() { d.open = false })
+					ui.PrimaryButton(c, m.CommonConnect()).OnClick(a.launchConnection)
 				})
 				return
 			}
 
+			kindAction := m.LauncherKindAction()
 			commands := []launcherCommand{
-				{"Action", "Quick connect", "Connect to a saved host or user@host:port", m + "T", a.quickConnect},
-				{"Action", "New host", "Create a new SSH host profile", m + "N", a.newHost},
-				{"Action", "Local shell", "Open a local terminal session", "", a.localShell},
-				{"View", "Toggle sidebar", "Show or hide Vault navigation", m + "\\", func() { a.sidebarHidden = !a.sidebarHidden }},
-				{"Action", "Snippets", "Run or edit saved command snippets", "", a.openSnippets},
-				{"Action", "Settings", "Terminal theme, font, sync and app lock", m + ",", a.openSettings},
-				{"Action", "Host groups", "Manage nested groups and inherited defaults", "", a.openGroups},
-				{"Action", "Keys & identities", "Manage SSH keys and reusable logins", "", a.openCredentials},
-				{"Action", "Port forwards", "Manage Local, Remote and SOCKS5 tunnels", "", a.openForwards},
-				{"Action", "SFTP files", "Browse and transfer files on active SSH tab", "", a.openFiles},
-				{"Action", "Import SSH config", "Import hosts from ~/.ssh/config", "", a.startImport},
-				{"Action", "Encrypted backup", "Export or restore .mgtbackup archive", "", a.openBackup},
-				{"Action", "Check for updates", "Check GitHub Releases for a newer version", "", updater.CheckForUpdates},
+				{kindAction, m.LauncherQuickTitle(), m.LauncherCmdQuickSub(), mod + "T", "quick connect", a.quickConnect},
+				{kindAction, m.LauncherCmdNewHost(), m.LauncherCmdNewHostSub(), mod + "N", "new host", a.newHost},
+				{kindAction, m.SidebarLocalShell(), m.LauncherCmdLocalSub(), "", "local shell terminal", a.localShell},
+				{m.LauncherKindView(), m.LauncherCmdToggleSidebar(), m.LauncherCmdToggleSidebarSub(), mod + "\\", "toggle sidebar", func() { a.sidebarHidden = !a.sidebarHidden }},
+				{kindAction, m.SidebarSnippets(), m.LauncherCmdSnippetsSub(), "", "snippets", a.openSnippets},
+				{kindAction, m.SidebarSettings(), m.LauncherCmdSettingsSub(), mod + ",", "settings language theme", a.openSettings},
+				{kindAction, m.GroupsTitle(), m.LauncherCmdGroupsSub(), "", "host groups", a.openGroups},
+				{kindAction, m.CredTitle(), m.LauncherCmdCredsSub(), "", "keys identities keychain credentials", a.openCredentials},
+				{kindAction, m.TabPortForwards(), m.LauncherCmdForwardsSub(), "", "port forwards tunnels", a.openForwards},
+				{kindAction, m.LauncherCmdSFTP(), m.LauncherCmdSFTPSub(), "", "sftp files", a.openFiles},
+				{kindAction, m.LauncherCmdImport(), m.LauncherCmdImportSub(), "", "import ssh config", a.startImport},
+				{kindAction, m.LauncherCmdBackup(), m.LauncherCmdBackupSub(), "", "encrypted backup", a.openBackup},
+				{kindAction, m.LauncherCmdUpdates(), m.LauncherCmdUpdatesSub(), "", "check updates", updater.CheckForUpdates},
 			}
 			if len(a.tabs) > 1 {
-				commands = append(commands, launcherCommand{"Action", "Broadcast input", "Send text to multiple connected terminals", "", a.chooseBroadcast})
+				commands = append(commands, launcherCommand{kindAction, m.LauncherCmdBroadcast(), m.LauncherCmdBroadcastSub(), "", "broadcast input", a.chooseBroadcast})
 			}
 			if a.lock.verifier != nil {
-				commands = append(commands, launcherCommand{"Action", "Lock app", "Require password or Touch ID to unlock", m + "⇧L", a.lockNow})
+				commands = append(commands, launcherCommand{kindAction, m.SidebarLock(), m.LauncherCmdLockSub(), mod + "⇧L", "lock app", a.lockNow})
 			}
 			if a.active >= 0 && a.active < len(a.tabs) {
 				tb := a.tabs[a.active]
 				commands = append(commands,
-					launcherCommand{"Action", "Split right", "Open side-by-side terminal pane", "", func() { a.splitTab(c, tb, false) }},
-					launcherCommand{"Action", "Split below", "Open stacked terminal pane", "", func() { a.splitTab(c, tb, true) }},
+					launcherCommand{kindAction, m.TabSplitRight(), m.LauncherCmdSplitRightSub(), "", "split right", func() { a.splitTab(c, tb, false) }},
+					launcherCommand{kindAction, m.TabSplitBelow(), m.LauncherCmdSplitBelowSub(), "", "split below", func() { a.splitTab(c, tb, true) }},
 				)
 				if tb.split != nil {
-					commands = append(commands, launcherCommand{"Action", "Unsplit", "Separate panes into individual tabs", "", func() { tb.split.detach() }})
+					commands = append(commands, launcherCommand{kindAction, m.TabUnsplit(), m.LauncherCmdUnsplitSub(), "", "unsplit", func() { tb.split.detach() }})
 				}
 			}
 			for i := range a.tabs {
 				kbd := ""
 				if i < 9 {
-					kbd = fmt.Sprintf("%s%d", m, i+1)
+					kbd = fmt.Sprintf("%s%d", mod, i+1)
 				}
-				commands = append(commands, launcherCommand{"Tab", fmt.Sprintf("Switch to %s", a.tabLabel(i)), "Jump to open session tab", kbd, func() { a.selectTab(c, i) }})
+				commands = append(commands, launcherCommand{m.LauncherKindTab(), m.LauncherCmdSwitchTab(a.tabLabel(i)), m.LauncherCmdSwitchTabSub(), kbd, "tab switch", func() { a.selectTab(c, i) }})
 			}
 			for _, h := range a.hosts {
 				host := h
 				eff := a.effectiveHost(host)
-				commands = append(commands, launcherCommand{"Host", host.Title(), eff.Target(), "↵", func() { a.connect(host) }})
+				commands = append(commands, launcherCommand{m.LauncherKindHost(), host.Title(), eff.Target(), "↵", "host", func() { a.connect(host) }})
 			}
 			for _, g := range a.groups {
 				grp := g
-				commands = append(commands, launcherCommand{"Group", a.groupPaths[grp.ID], fmt.Sprintf("Open group (%d hosts)", a.countHostsInGroup(grp.ID)), "", func() { a.selectVaultSection(grp.ID) }})
+				commands = append(commands, launcherCommand{m.LauncherKindGroup(), a.groupPaths[grp.ID], m.LauncherCmdOpenGroupSub(a.countHostsInGroup(grp.ID)), "", "group", func() { a.selectVaultSection(grp.ID) }})
 			}
 
 			q := strings.ToLower(strings.TrimSpace(d.query))
 			var filtered []launcherCommand
 			for _, command := range commands {
-				if q == "" || strings.Contains(strings.ToLower(command.label+" "+command.sub+" "+command.kind), q) {
+				if q == "" || strings.Contains(strings.ToLower(command.label+" "+command.sub+" "+command.kind+" "+command.alias), q) {
 					filtered = append(filtered, command)
 				}
 			}
@@ -207,7 +211,7 @@ func (a *app) launcherView(c *ui.Context) {
 
 			ui.Row(c).Padding(4, 10).Gap(8).Radius(8).Background(t.Surface).Border(1, p.border).AlignItems(ui.Center).Children(func() {
 				glyph(c, "magnifyingglass", iconSearch, 15, t.TextMuted)
-				ui.TextInput(c, &d.query).Placeholder("Find a command, host, or group…").AutoFocus().Grow(1).OnSubmit(func() {
+				ui.TextInput(c, &d.query).Placeholder(m.LauncherSearchPlaceholder()).AutoFocus().Grow(1).OnSubmit(func() {
 					if len(filtered) > 0 {
 						choose(filtered[0])
 					}
@@ -246,7 +250,7 @@ func (a *app) launcherView(c *ui.Context) {
 						row.OnClick(func() { choose(command) })
 					}
 					if len(filtered) == 0 {
-						ui.Text(c, "No matching commands.").FontSize(12.5).TextColor(t.TextMuted).Padding(12, 6)
+						ui.Text(c, m.LauncherNoMatch()).FontSize(12.5).TextColor(t.TextMuted).Padding(12, 6)
 					}
 				})
 			})

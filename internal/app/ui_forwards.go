@@ -19,10 +19,11 @@ type activeForward struct {
 	err    string
 }
 type forwardDialog struct {
-	open, editing bool
-	tab           *tab
-	draft         store.ForwardRule
-	err           string
+	open, editing  bool
+	tab            *tab
+	draft          store.ForwardRule
+	directionLabel string
+	err            string
 }
 
 func (a *app) loadForwards(t *tab) {
@@ -135,7 +136,7 @@ func (f *activeForward) stop() {
 
 func (a *app) openForwards() {
 	if a.active < 0 || a.active >= len(a.tabs) || a.tabs[a.active].sess == nil || a.tabs[a.active].state != tabConnected {
-		a.toast = "Connect to an SSH host to manage port forwards."
+		a.toast = a.msg(nil).FwdConnectFirst()
 		return
 	}
 	a.forwarding = forwardDialog{open: true, tab: a.tabs[a.active]}
@@ -143,7 +144,11 @@ func (a *app) openForwards() {
 
 func (a *app) saveForward() {
 	d := &a.forwarding
+	m := a.msg(nil)
 	r := d.draft
+	if d.directionLabel != "" {
+		r.Direction = directionFromLabel(m, d.directionLabel)
+	}
 	r.Listen = strings.TrimSpace(r.Listen)
 	r.Destination = strings.TrimSpace(r.Destination)
 	if r.Direction == "Dynamic" {
@@ -204,49 +209,57 @@ func (a *app) forwardsView(c *ui.Context) {
 	}
 	t := c.Theme()
 	p := palette(t)
+	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
 		ui.Column(c).Width(520).Gap(14).Children(func() {
-			sheetHeader(c, "Port forwards · "+d.tab.host.Title(), "Manage Local (-L), Remote (-R), and Dynamic SOCKS5 (-D) tunnels.")
+			sheetHeader(c, m.FwdModalTitle(d.tab.host.Title()), m.FwdModalSub())
 			if d.err != "" {
 				ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
 			}
 			if d.editing {
-				insetCard(c, "TUNNEL RULE", func() {
+				if d.directionLabel == "" {
+					d.directionLabel = directionLabel(m, d.draft.Direction)
+				}
+				insetCard(c, m.FwdSecRule(), func() {
 					ui.Form(c, func() {
-						ui.Field(c, "Direction", func() { ui.Select(c, &d.draft.Direction, []string{"Local", "Remote", "Dynamic"}) })
-						ui.Field(c, "Listen address", func() { ui.TextInput(c, &d.draft.Listen).Label("Listen address") })
+						ui.Field(c, m.FwdDirection(), func() {
+							ui.Select(c, &d.directionLabel, directionLabels(m)).OnChange(func() {
+								d.draft.Direction = directionFromLabel(m, d.directionLabel)
+							})
+						})
+						ui.Field(c, m.FwdListenAddr(), func() { ui.TextInput(c, &d.draft.Listen).Label(m.FwdListenAddr()) })
 						if d.draft.Direction != "Dynamic" {
-							ui.Field(c, "Destination", func() { ui.TextInput(c, &d.draft.Destination).Label("Destination").Placeholder("127.0.0.1:5432") })
+							ui.Field(c, m.FwdDestination(), func() { ui.TextInput(c, &d.draft.Destination).Label(m.FwdDestination()).Placeholder("127.0.0.1:5432") })
 						}
 						if d.draft.HostID != "" {
-							ui.Checkbox(c, &d.draft.AutoStart, "Start when this host connects")
+							ui.Checkbox(c, &d.draft.AutoStart, m.FwdAutoStart())
 						}
 					})
 				})
 				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-					ui.Button(c, "Cancel").OnClick(func() { d.editing = false; d.err = "" })
-					ui.PrimaryButton(c, "Save and start").OnClick(a.saveForward)
+					ui.Button(c, m.CommonCancel()).OnClick(func() { d.editing = false; d.err = "" })
+					ui.PrimaryButton(c, m.FwdSaveStart()).OnClick(a.saveForward)
 				})
 				return
 			}
 			ui.Scroll(c).MaxHeight(300).Children(func() {
 				ui.Column(c).Gap(8).Children(func() {
 					if len(d.tab.rules) == 0 {
-						ui.Text(c, "No port-forwarding rules configured for this host yet.").FontSize(12.5).TextColor(t.TextMuted).Padding(8, 4)
+						ui.Text(c, m.FwdEmptyHost()).FontSize(12.5).TextColor(t.TextMuted).Padding(8, 4)
 					}
 					for _, rule := range d.tab.rules {
-						status := "Stopped"
+						status := m.FwdStatusStopped()
 						statusColor := t.TextMuted
 						f := a.forwardRuns[rule.ID]
 						if f != nil && f.cancel != nil {
-							status = "Starting…"
+							status = m.FwdStatusStarting()
 							statusColor = t.Warning
 							if f.handle != nil {
-								status = "Listening on " + f.handle.Address
+								status = m.FwdStatusListening(f.handle.Address)
 								statusColor = t.Success
 							}
 						}
-						label := rule.Direction + " · " + rule.Listen
+						label := directionLabel(m, rule.Direction) + " · " + rule.Listen
 						if rule.Direction == "Dynamic" {
 							label += " (SOCKS5)"
 						} else {
@@ -265,24 +278,30 @@ func (a *app) forwardsView(c *ui.Context) {
 							}
 							ui.Row(c).Gap(6).Children(func() {
 								if f != nil && f.cancel != nil {
-									ui.Button(c, "Stop").OnClick(func() { f.stop() })
+									ui.Button(c, m.CommonStop()).OnClick(func() { f.stop() })
 								} else {
-									ui.Button(c, "Start").Disabled(d.tab.state != tabConnected).OnClick(func() { a.startForward(d.tab, rule) })
+									ui.Button(c, m.CommonStart()).Disabled(d.tab.state != tabConnected).OnClick(func() { a.startForward(d.tab, rule) })
 								}
-								ui.Button(c, "Edit").OnClick(func() { d.editing = true; d.draft = rule; d.err = "" })
-								ui.Button(c, "Remove").OnClick(func() { a.deleteForward(rule) })
+								ui.Button(c, m.CommonEdit()).OnClick(func() {
+									d.editing = true
+									d.draft = rule
+									d.directionLabel = directionLabel(m, rule.Direction)
+									d.err = ""
+								})
+								ui.Button(c, m.CommonRemove()).OnClick(func() { a.deleteForward(rule) })
 							})
 						})
 					}
 				})
 			})
 			ui.Row(c).Gap(8).Justify(ui.SpaceBetween).Children(func() {
-				ui.Button(c, "New forward").Disabled(d.tab.state != tabConnected).OnClick(func() {
+				ui.Button(c, m.FwdNewBtn()).Disabled(d.tab.state != tabConnected).OnClick(func() {
 					d.editing = true
 					d.err = ""
 					d.draft = store.ForwardRule{HostID: d.tab.host.ID, Direction: "Local", Listen: "127.0.0.1:0"}
+					d.directionLabel = directionLabel(m, d.draft.Direction)
 				})
-				ui.PrimaryButton(c, "Done").OnClick(func() { d.open = false })
+				ui.PrimaryButton(c, m.CommonDone()).OnClick(func() { d.open = false })
 			})
 		})
 	})

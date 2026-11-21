@@ -89,9 +89,10 @@ func (a *app) submitAppLock() {
 	if l.busy || l.unreadable || l.password == "" {
 		return
 	}
+	m := a.msg(nil)
 	enabling := !l.locked && l.verifier == nil
 	if enabling && l.password != l.confirmation {
-		l.err = "The passwords do not match."
+		l.err = m.LockErrMismatch()
 		return
 	}
 	password := []byte(l.password)
@@ -99,6 +100,7 @@ func (a *app) submitAppLock() {
 	l.busy = true
 	verifier, secrets, unlocking := l.verifier, l.secrets, l.locked
 	useTouchID := l.biometric != nil && l.useTouchID
+	incorrectMsg := m.LockErrIncorrect()
 	go func() {
 		defer clear(password)
 		var err error
@@ -113,7 +115,7 @@ func (a *app) submitAppLock() {
 		} else {
 			hash := argon2.IDKey(password, verifier[:lockSaltSize], 3, 64*1024, 2, lockHashSize)
 			if subtle.ConstantTimeCompare(hash, verifier[lockSaltSize:verifierSize]) != 1 {
-				err = errors.New("Incorrect master password.")
+				err = errors.New(incorrectMsg)
 			} else if !unlocking {
 				err = secrets.Delete(lockKey)
 				verifier = nil
@@ -142,12 +144,13 @@ func (a *app) unlockWithTouchID() {
 	}
 	l.busy = true
 	bio := l.biometric
+	touchErr := a.msg(nil).LockErrTouchID()
 	go func() {
 		ok, err := bio.Authenticate(context.Background())
 		a.post(func() {
 			l.busy = false
 			if err != nil || !ok {
-				l.err = "Touch ID did not unlock MyGoTerm."
+				l.err = touchErr
 				return
 			}
 			l.locked = false
@@ -161,14 +164,15 @@ func (a *app) lockFields(c *ui.Context) {
 	l := &a.lock
 	t := c.Theme()
 	p := palette(t)
-	title, action := "Enable app lock", "Enable lock"
-	sub := "Protect your saved hosts and credentials with a local master password."
+	m := a.msg(c)
+	title, action := m.LockEnableTitle(), m.LockEnableAction()
+	sub := m.LockEnableSub()
 	if l.locked {
-		title, action = "MyGoTerm is locked", "Unlock"
-		sub = "Enter your master password to unlock. Active SSH sessions continue running."
+		title, action = m.LockLockedTitle(), m.LockUnlockAction()
+		sub = m.LockLockedSub()
 	} else if l.verifier != nil {
-		title, action = "Disable app lock", "Disable lock"
-		sub = "Verify your current master password to remove the app lock."
+		title, action = m.LockDisableTitle(), m.LockDisableAction()
+		sub = m.LockDisableSub()
 	}
 	box := ui.Column(c).Width(360).Gap(12)
 	if l.locked {
@@ -188,28 +192,28 @@ func (a *app) lockFields(c *ui.Context) {
 			ui.Text(c, l.err).FontSize(12).TextColor(t.Danger)
 		}
 		if l.unreadable {
-			ui.Button(c, "Retry Keychain").Disabled(l.busy).OnClick(a.readAppLock)
+			ui.Button(c, m.LockRetryKeychain()).Disabled(l.busy).OnClick(a.readAppLock)
 			return
 		}
 		if l.locked && l.verifier == nil {
 			ui.Row(c).Padding(10).Center().Children(func() { ui.Spinner(c) })
 			return
 		}
-		input := ui.TextInput(c.Key("lock-password"), &l.password).Label("Master password").Placeholder("Master password").Password().AutoFocus().Disabled(l.busy)
+		input := ui.TextInput(c.Key("lock-password"), &l.password).Label(m.LockMasterPassword()).Placeholder(m.LockMasterPassword()).Password().AutoFocus().Disabled(l.busy)
 		if l.verifier == nil {
-			ui.TextInput(c.Key("lock-confirm"), &l.confirmation).Label("Confirm master password").Placeholder("Confirm master password").Password().Disabled(l.busy).OnSubmit(a.submitAppLock)
+			ui.TextInput(c.Key("lock-confirm"), &l.confirmation).Label(m.LockConfirmMaster()).Placeholder(m.LockConfirmMaster()).Password().Disabled(l.busy).OnSubmit(a.submitAppLock)
 			if l.biometric != nil {
-				ui.Checkbox(c, &l.useTouchID, "Allow Touch ID").Disabled(l.busy)
+				ui.Checkbox(c, &l.useTouchID, m.LockAllowTouchID()).Disabled(l.busy)
 			}
 		} else {
 			input.OnSubmit(a.submitAppLock)
 		}
 		if l.locked && len(l.verifier) == verifierSize+1 && l.biometric != nil {
-			ui.Button(c, "Use Touch ID").Disabled(l.busy).OnClick(a.unlockWithTouchID)
+			ui.Button(c, m.LockUseTouchID()).Disabled(l.busy).OnClick(a.unlockWithTouchID)
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if !l.locked {
-				ui.Button(c, "Cancel").Disabled(l.busy).OnClick(func() { l.settings = false; l.password, l.confirmation = "", "" })
+				ui.Button(c, m.CommonCancel()).Disabled(l.busy).OnClick(func() { l.settings = false; l.password, l.confirmation = "", "" })
 			}
 			ui.PrimaryButton(c, action).Disabled(l.busy || l.password == "").OnClick(a.submitAppLock)
 		})

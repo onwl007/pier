@@ -173,18 +173,19 @@ type logDialog struct {
 
 func (a *app) logControls(c *ui.Context, t *tab) {
 	th := c.Theme()
+	m := a.msg(c)
 	if path := t.log.path(); path != "" {
-		toolbarChip(c, "stopLog", "Stop log", "Stop log", "Recording to "+path,
+		toolbarChip(c, "stopLog", m.LogStopBtn(), m.LogStopBtn(), m.LogStopTip(path),
 			"record.circle", iconRecord, true, th.Danger, func() {
 				if err := t.log.stop(); err != nil {
 					a.toast = err.Error()
 				} else {
-					a.toast = "Session log saved to " + path
+					a.toast = m.LogSavedToast(path)
 				}
 			})
 		return
 	}
-	toolbarChip(c, "startLog", "Log…", "Log…", "Record terminal output",
+	toolbarChip(c, "startLog", m.LogStartBtn(), m.LogStartBtn(), m.LogStartTip(),
 		"record.circle", iconRecord, false, th.TextMuted, func() {
 			dir, _ := os.UserHomeDir()
 			a.logging = &logDialog{open: true, tab: t, log: t.log, path: filepath.Join(dir, time.Now().Format("MyGoTerm-20060102-150405.log"))}
@@ -200,20 +201,21 @@ func (a *app) logDialogView(c *ui.Context) {
 		d.open = false
 		return
 	}
+	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
 		ui.Column(c).Width(440).Gap(14).Children(func() {
-			sheetHeader(c, "Record terminal output", "Use a new .cast file for timed playback. Other files append raw terminal output.")
-			insetCard(c, "OUTPUT FILE", func() {
-				ui.TextInput(c, &d.path).Label("Log file").AutoFocus()
+			sheetHeader(c, m.LogDialogTitle(), m.LogDialogSub())
+			insetCard(c, m.LogSecOutput(), func() {
+				ui.TextInput(c, &d.path).Label(m.LogFileLabel()).AutoFocus()
 			})
 			if d.err != "" {
 				ui.Text(c, d.err).FontSize(12).TextColor(c.Theme().Danger)
 			}
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-				ui.Button(c, "Cancel").OnClick(func() { d.open = false })
-				ui.PrimaryButton(c, "Start logging").Disabled(d.busy || d.path == "").OnClick(func() {
+				ui.Button(c, m.CommonCancel()).OnClick(func() { d.open = false })
+				ui.PrimaryButton(c, m.LogStartAction()).Disabled(d.busy || d.path == "").OnClick(func() {
 					if !filepath.IsAbs(d.path) {
-						d.err = "Enter an absolute file path."
+						d.err = m.LogErrAbsPath()
 						return
 					}
 					d.busy = true

@@ -112,13 +112,6 @@ func modKey() string {
 	return "Ctrl+"
 }
 
-func keychainName() string {
-	if runtime.GOOS == "darwin" {
-		return "macOS Keychain"
-	}
-	return "system keychain"
-}
-
 func dot(c *ui.Context, size float32, color ui.Color) ui.Element {
 	return ui.Box(c).Size(size, size).Radius(size / 2).Background(color).Shrink(0)
 }

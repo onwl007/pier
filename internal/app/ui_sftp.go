@@ -5,13 +5,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -21,6 +21,7 @@ import (
 	"github.com/pkg/sftp"
 
 	"mygoterm/internal/sshx"
+	"mygoterm/locales"
 )
 
 type fileEntry struct {
@@ -57,7 +58,7 @@ func (a *app) openFiles() {
 	}
 	t := a.tabs[a.active]
 	if t.state != tabConnected || t.sess == nil {
-		a.toast = "Connect to an SSH host to browse its files."
+		a.toast = a.msg(nil).SftpConnectFirst()
 		return
 	}
 	if t.files != nil {
@@ -112,7 +113,7 @@ func sortFileEntries(list []fileEntry) {
 func (a *app) listFiles(t *tab, localDir, remoteDir string) {
 	b := t.files
 	var local, remote filePane
-	a.fileJob(t, "Loading files…", func(ctx context.Context, c *sftp.Client) error {
+	a.fileJob(t, a.msg(nil).SftpLoading(), func(ctx context.Context, c *sftp.Client) error {
 		var err error
 		if localDir == "" {
 			localDir, err = os.UserHomeDir()
@@ -181,7 +182,7 @@ func (a *app) droppedFiles(t *tab, paths []string) bool {
 	b := t.files
 	b.visible = true
 	if b.cancel != nil || b.conflict || b.edit != nil {
-		a.toast = "Finish the current file operation before uploading."
+		a.toast = a.msg(nil).SftpFinishCurrent()
 		return true
 	}
 	if b.remote.dir == "" {
@@ -207,18 +208,20 @@ func (a *app) nextTransfer(t *tab) {
 		a.listFiles(t, b.local.dir, b.remote.dir)
 		return
 	}
+	m := a.msg(nil)
 	job := b.queue[0]
 	name := filepath.Base(job.source)
-	a.fileJob(t, "Transferring "+name, func(ctx context.Context, c *sftp.Client) error {
+	a.fileJob(t, m.SftpTransferring(name), func(ctx context.Context, c *sftp.Client) error {
 		var last time.Time
 		progress := func(done, total int64) {
 			if done != total && time.Since(last) < 100*time.Millisecond {
 				return
 			}
 			last = time.Now()
+			status := m.SftpProgressBytes(name, strconv.FormatInt(done, 10), strconv.FormatInt(total, 10))
 			a.post(func() {
 				if t.files == b && b.cancel != nil {
-					b.status = fmt.Sprintf("%s · %d / %d bytes", name, done, total)
+					b.status = status
 				}
 			})
 		}
@@ -243,13 +246,13 @@ func (a *app) nextTransfer(t *tab) {
 
 const maxEditSize = 2 << 20
 
-func readEditFile(c *sftp.Client, file string) (string, fs.FileMode, error) {
+func readEditFile(m locales.Messages, c *sftp.Client, file string) (string, fs.FileMode, error) {
 	info, err := c.Lstat(file)
 	if err != nil {
 		return "", 0, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > maxEditSize {
-		return "", 0, errors.New("the editor opens regular text files up to 2 MiB")
+		return "", 0, errors.New(m.SftpErrRegularText())
 	}
 	f, err := c.Open(file)
 	if err != nil {
@@ -261,18 +264,19 @@ func readEditFile(c *sftp.Client, file string) (string, fs.FileMode, error) {
 		return "", 0, err
 	}
 	if len(data) > maxEditSize || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-		return "", 0, errors.New("choose a UTF-8 text file up to 2 MiB")
+		return "", 0, errors.New(m.SftpErrUTF8Text())
 	}
 	return string(data), info.Mode(), nil
 }
 
 func (a *app) editRemote(t *tab) {
 	b := t.files
+	m := a.msg(nil)
 	file := path.Join(b.remote.dir, b.remote.selected)
 	var text string
-	a.fileJob(t, "Opening "+file, func(_ context.Context, c *sftp.Client) error {
+	a.fileJob(t, m.SftpOpening(file), func(_ context.Context, c *sftp.Client) error {
 		var err error
-		text, _, err = readEditFile(c, file)
+		text, _, err = readEditFile(m, c, file)
 		return err
 	}, func(err error) {
 		if err != nil {
@@ -287,6 +291,7 @@ func (a *app) editRemote(t *tab) {
 func (a *app) saveRemote(t *tab) {
 	b := t.files
 	e := b.edit
+	m := a.msg(nil)
 	var src bytes.Buffer
 	if _, err := e.state.Buffer.WriteTo(&src); err != nil {
 		b.err = err.Error()
@@ -294,22 +299,22 @@ func (a *app) saveRemote(t *tab) {
 	}
 	text := src.String()
 	if len(text) > maxEditSize {
-		b.err = "Edited file exceeds 2 MiB."
+		b.err = m.SftpErrTooLarge()
 		return
 	}
-	a.fileJob(t, "Saving "+e.path, func(ctx context.Context, c *sftp.Client) error {
-		current, mode, err := readEditFile(c, e.path)
+	a.fileJob(t, m.SftpSaving(e.path), func(ctx context.Context, c *sftp.Client) error {
+		current, mode, err := readEditFile(m, c, e.path)
 		if err != nil {
 			return err
 		}
 		if current != e.original {
-			return errors.New("the remote file changed since opening; copy your edits and reopen it")
+			return errors.New(m.SftpErrChangedRemote())
 		}
 		return sshx.WriteRemote(ctx, c, e.path, strings.NewReader(text), int64(len(text)), mode, true, nil)
 	}, func(err error) {
 		if err == nil {
 			e.original = text
-			b.status = "Remote file saved."
+			b.status = m.SftpSaved()
 		}
 	})
 }
@@ -318,6 +323,7 @@ func (a *app) filesView(c *ui.Context, t *tab) {
 	b := t.files
 	th := c.Theme()
 	p := palette(th)
+	m := a.msg(c)
 
 	ui.Column(c.Key("files")).Grow(1).Background(p.canvas).Children(func() {
 		if b.err != "" {
@@ -327,7 +333,7 @@ func (a *app) filesView(c *ui.Context, t *tab) {
 			ui.Divider(c)
 		}
 		if e := b.edit; e != nil {
-			if ui.AlertDialog(c, &e.discard, "Discard unsaved changes?", e.path, "Keep editing", "Discard") == 1 {
+			if ui.AlertDialog(c, &e.discard, m.SftpDiscardTitle(), e.path, m.SftpKeepEditing(), m.SftpDiscard()) == 1 {
 				b.edit = nil
 				b.err = ""
 				return
@@ -338,7 +344,7 @@ func (a *app) filesView(c *ui.Context, t *tab) {
 				if b.cancel == nil && b.status != "" {
 					pill(c, b.status, th.Success.Alpha(0.15), th.Success)
 				}
-				ui.Button(c, "Close editor").Disabled(b.cancel != nil).OnClick(func() {
+				ui.Button(c, m.SftpCloseEditor()).Disabled(b.cancel != nil).OnClick(func() {
 					var content bytes.Buffer
 					e.state.Buffer.WriteTo(&content)
 					if content.String() != e.original {
@@ -347,7 +353,7 @@ func (a *app) filesView(c *ui.Context, t *tab) {
 						b.edit = nil
 					}
 				})
-				ui.PrimaryButton(c, "Save file").Disabled(b.cancel != nil).OnClick(func() { a.saveRemote(t) })
+				ui.PrimaryButton(c, m.SftpSaveFile()).Disabled(b.cancel != nil).OnClick(func() { a.saveRemote(t) })
 			})
 			ui.Divider(c)
 			editor.View(c, &e.state).Grow(1)
@@ -355,10 +361,10 @@ func (a *app) filesView(c *ui.Context, t *tab) {
 		}
 		if b.conflict {
 			ui.Row(c).Padding(10, 14).Gap(10).AlignItems(ui.Center).Background(th.Warning.Alpha(0.12)).Children(func() {
-				ui.Text(c, "File already exists: "+b.queue[0].destination).FontSize(12.5).FontWeight(500).Grow(1).SingleLine()
-				ui.Button(c, "Replace").OnClick(func() { b.conflict = false; b.queue[0].replace = true; a.nextTransfer(t) })
-				ui.Button(c, "Skip").OnClick(func() { b.conflict = false; b.queue = b.queue[1:]; a.nextTransfer(t) })
-				ui.Button(c, "Cancel transfer").OnClick(func() { b.conflict = false; b.queue = nil })
+				ui.Text(c, m.SftpConflict(b.queue[0].destination)).FontSize(12.5).FontWeight(500).Grow(1).SingleLine()
+				ui.Button(c, m.SftpReplace()).OnClick(func() { b.conflict = false; b.queue[0].replace = true; a.nextTransfer(t) })
+				ui.Button(c, m.SftpSkip()).OnClick(func() { b.conflict = false; b.queue = b.queue[1:]; a.nextTransfer(t) })
+				ui.Button(c, m.SftpCancelTransfer()).OnClick(func() { b.conflict = false; b.queue = nil })
 			})
 			ui.Divider(c)
 		}
@@ -370,18 +376,18 @@ func (a *app) filesView(c *ui.Context, t *tab) {
 		})
 		ui.Divider(c)
 		ui.Row(c.Key("sftpFooter")).Padding(8, 14).Gap(8).AlignItems(ui.Center).Background(th.Background).Children(func() {
-			ui.Button(c, "Upload →").Disabled(busy || b.local.selected == "").OnClick(func() { a.queueUploads(t, []string{filepath.Join(b.local.dir, b.local.selected)}) })
-			ui.Button(c, "← Download").Disabled(busy || b.remote.selected == "").OnClick(func() {
+			ui.Button(c, m.SftpUpload()).Disabled(busy || b.local.selected == "").OnClick(func() { a.queueUploads(t, []string{filepath.Join(b.local.dir, b.local.selected)}) })
+			ui.Button(c, m.SftpDownload()).Disabled(busy || b.remote.selected == "").OnClick(func() {
 				b.queue = []fileTask{{source: path.Join(b.remote.dir, b.remote.selected), destination: filepath.Join(b.local.dir, b.remote.selected), download: true}}
 				a.nextTransfer(t)
 			})
-			ui.Button(c, "Edit remote file").Disabled(busy || b.remote.selected == "").OnClick(func() { a.editRemote(t) })
-			ui.Button(c, "Refresh").Disabled(busy).OnClick(func() { a.listFiles(t, b.local.dir, b.remote.dir) })
+			ui.Button(c, m.SftpEditRemote()).Disabled(busy || b.remote.selected == "").OnClick(func() { a.editRemote(t) })
+			ui.Button(c, m.CommonRefresh()).Disabled(busy).OnClick(func() { a.listFiles(t, b.local.dir, b.remote.dir) })
 			ui.Spacer(c)
 			if b.cancel != nil {
 				ui.Spinner(c)
 				ui.Text(c, b.status).FontSize(12).TextColor(th.TextMuted).SingleLine()
-				ui.Button(c, "Cancel operation").OnClick(b.cancel)
+				ui.Button(c, m.SftpCancelOp()).OnClick(b.cancel)
 			} else if b.status != "" {
 				ui.Text(c, b.status).FontSize(12).TextColor(th.TextMuted).SingleLine()
 			}
@@ -393,14 +399,17 @@ func (a *app) filePaneView(c *ui.Context, t *tab, remote, busy bool) {
 	b := t.files
 	th := c.Theme()
 	pal := palette(th)
+	m := a.msg(c)
 	p := &b.local
-	label := "Local"
+	paneKey := "Local"
+	label := m.SftpLocal()
 	badgeBg, badgeFg := th.Surface, th.TextMuted
 	join := filepath.Join
 	parent := filepath.Dir
 	if remote {
 		p = &b.remote
-		label = "Remote"
+		paneKey = "Remote"
+		label = m.SftpRemote()
 		badgeBg, badgeFg = pal.accentSoft, th.Accent
 		join = path.Join
 		parent = path.Dir
@@ -415,7 +424,7 @@ func (a *app) filePaneView(c *ui.Context, t *tab, remote, busy bool) {
 			a.listFiles(t, dir, b.remote.dir)
 		}
 	}
-	pane := ui.Column(c.Key(label)).Grow(1).Basis(0)
+	pane := ui.Column(c.Key(paneKey)).Grow(1).Basis(0)
 	if remote {
 		if files := pane.DroppedFiles(); len(files) > 0 {
 			a.droppedFiles(t, files)
@@ -424,14 +433,14 @@ func (a *app) filePaneView(c *ui.Context, t *tab, remote, busy bool) {
 	pane.Children(func() {
 		ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Background(th.Background).Children(func() {
 			pill(c, strings.ToUpper(label), badgeBg, badgeFg)
-			ui.TextInput(c, &p.input).Label(label + " directory").Grow(1).OnSubmit(func() {
+			ui.TextInput(c, &p.input).Label(m.SftpDirLabel(label)).Grow(1).OnSubmit(func() {
 				dir := p.input
 				if remote && !path.IsAbs(dir) || !remote && !filepath.IsAbs(dir) {
 					dir = join(p.dir, dir)
 				}
 				navigate(dir)
 			})
-			ui.Button(c, "↑").Label(label + " parent directory").Disabled(busy).OnClick(func() { navigate(parent(p.dir)) })
+			ui.Button(c, "↑").Label(m.SftpParentDirLabel(label)).Disabled(busy).OnClick(func() { navigate(parent(p.dir)) })
 		})
 		ui.Divider(c)
 		ui.Scroll(c).Grow(1).Padding(6, 8).Children(func() {

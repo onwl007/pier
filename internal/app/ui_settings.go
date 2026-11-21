@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygoterm/internal/store"
+	"mygoterm/locales"
 )
 
 const systemTheme = "Follow system"
@@ -17,6 +18,8 @@ const systemTheme = "Follow system"
 type settingsDialog struct {
 	open            bool
 	draft           store.TerminalSettings
+	language        string
+	cursorLabel     string
 	size, keepAlive float64
 	themes          []string
 	err             string
@@ -38,16 +41,27 @@ func (a *app) loadSettings() {
 }
 
 func (a *app) openSettings() {
+	m := a.msg(nil)
 	if a.store == nil {
-		a.toast = "The database is not open."
+		a.toast = m.CommonDbNotOpen()
 		return
 	}
 	p := a.preferences
-	p.Theme = cmp.Or(p.Theme, systemTheme)
-	a.settings = settingsDialog{open: true, draft: p, size: float64(p.Size), keepAlive: float64(p.KeepAliveSeconds), themes: append([]string{systemTheme}, terminal.GhosttyThemes()...)}
+	follow := m.SettingsFollowSystem()
+	p.Theme = cmp.Or(p.Theme, follow)
+	a.settings = settingsDialog{
+		open:        true,
+		draft:       p,
+		language:    languageLabel(m, a.currentLocale()),
+		cursorLabel: cursorLabel(m, p.Cursor),
+		size:        float64(p.Size),
+		keepAlive:   float64(p.KeepAliveSeconds),
+		themes:      append([]string{follow}, terminal.GhosttyThemes()...),
+	}
 }
 
 func (a *app) saveSettings() {
+	m := a.msg(nil)
 	d := &a.settings
 	p := d.draft
 	p.Size, p.KeepAliveSeconds = int(d.size), int(d.keepAlive)
@@ -59,7 +73,7 @@ func (a *app) saveSettings() {
 		}
 	}
 	var theme *terminal.Theme
-	if p.Theme == systemTheme {
+	if p.Theme == systemTheme || p.Theme == m.SettingsFollowSystem() {
 		p.Theme = ""
 	}
 	if p.Theme != "" {
@@ -92,33 +106,53 @@ func (a *app) saveSettings() {
 func (a *app) settingsView(c *ui.Context) {
 	d := &a.settings
 	t := c.Theme()
+	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
 		ui.Column(c).Width(500).Gap(14).Children(func() {
-			sheetHeader(c, "Settings", "Terminal appearance applies immediately; cursor, shell and keep-alive apply to new sessions.")
-			insetCard(c, "APPEARANCE & FONT", func() {
+			sheetHeader(c, m.SettingsTitle(), m.SettingsSubtitle())
+			insetCard(c, m.SettingsSecAppearance(), func() {
 				ui.Form(c, func() {
-					ui.Field(c, "Theme", func() { ui.Combobox(c.Key("theme"), &d.draft.Theme, d.themes) })
-					ui.Field(c, "Font family", func() { ui.TextInput(c.Key("font"), &d.draft.Family).Placeholder("System monospace") })
-					ui.Field(c, "Font size", func() { ui.NumberInput(c.Key("size"), &d.size, 6, 96, 1) })
-					ui.Field(c, "Cursor", func() { ui.Select(c.Key("cursor"), &d.draft.Cursor, []string{"Block", "Bar", "Underline"}) })
+					ui.Field(c, m.SettingsLanguage(), func() {
+						ui.Select(c.Key("language"), &d.language, languageOptions(m)).OnChange(func() {
+							tag := languageTagFromLabel(m, d.language)
+							a.applyLocale(tag)
+							next := locales.In(tag)
+							d.language = languageLabel(next, tag)
+							d.cursorLabel = cursorLabel(next, d.draft.Cursor)
+							if d.draft.Theme == m.SettingsFollowSystem() || d.draft.Theme == systemTheme {
+								d.draft.Theme = next.SettingsFollowSystem()
+							}
+							if len(d.themes) > 0 {
+								d.themes[0] = next.SettingsFollowSystem()
+							}
+						})
+					})
+					ui.Field(c, m.SettingsTheme(), func() { ui.Combobox(c.Key("theme"), &d.draft.Theme, d.themes) })
+					ui.Field(c, m.SettingsFontFamily(), func() { ui.TextInput(c.Key("font"), &d.draft.Family).Placeholder(m.SettingsFontPlaceholder()) })
+					ui.Field(c, m.SettingsFontSize(), func() { ui.NumberInput(c.Key("size"), &d.size, 6, 96, 1) })
+					ui.Field(c, m.SettingsCursor(), func() {
+						ui.Select(c.Key("cursor"), &d.cursorLabel, cursorLabels(m)).OnChange(func() {
+							d.draft.Cursor = cursorFromLabel(m, d.cursorLabel)
+						})
+					})
 				})
 			})
-			insetCard(c, "SESSION & NETWORK", func() {
+			insetCard(c, m.SettingsSecSession(), func() {
 				ui.Form(c, func() {
-					ui.Field(c, "Local shell", func() { ui.TextInput(c.Key("shell"), &d.draft.Shell).Placeholder("System login shell") })
-					ui.Field(c, "SSH keep-alive (seconds)", func() { ui.NumberInput(c.Key("keepAlive"), &d.keepAlive, 0, 86400, 1) }).Description("Set to 0 to disable heartbeat packets.")
+					ui.Field(c, m.SettingsLocalShell(), func() { ui.TextInput(c.Key("shell"), &d.draft.Shell).Placeholder(m.SettingsShellPlaceholder()) })
+					ui.Field(c, m.SettingsKeepAlive(), func() { ui.NumberInput(c.Key("keepAlive"), &d.keepAlive, 0, 86400, 1) }).Description(m.SettingsKeepAliveDesc())
 				})
 			})
-			insetCard(c, "SECURITY & SYNC", func() {
+			insetCard(c, m.SettingsSecSecurity(), func() {
 				ui.Row(c).Gap(8).Wrap().Children(func() {
-					ui.Button(c, "Folder sync…").OnClick(a.openFolderSync)
-					ui.Button(c, "App lock…").Disabled(a.lock.busy).OnClick(func() {
+					ui.Button(c, m.SettingsFolderSync()).OnClick(a.openFolderSync)
+					ui.Button(c, m.SettingsAppLock()).Disabled(a.lock.busy).OnClick(func() {
 						d.open = false
 						a.lock.settings = true
 						a.lock.useTouchID = false
 						a.lock.password, a.lock.confirmation, a.lock.err = "", "", ""
 					})
-					ui.Button(c, "Encrypted backup…").OnClick(func() {
+					ui.Button(c, m.SettingsBackup()).OnClick(func() {
 						d.open = false
 						a.openBackup()
 					})
@@ -128,8 +162,8 @@ func (a *app) settingsView(c *ui.Context) {
 				ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
 			}
 			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-				ui.Button(c, "Cancel").OnClick(func() { d.open = false })
-				ui.PrimaryButton(c, "Save settings").OnClick(a.saveSettings)
+				ui.Button(c, m.CommonCancel()).OnClick(func() { d.open = false })
+				ui.PrimaryButton(c, m.SettingsSave()).OnClick(a.saveSettings)
 			})
 		})
 	})

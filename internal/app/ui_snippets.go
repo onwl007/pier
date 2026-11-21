@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -25,7 +24,7 @@ type snippetDialog struct {
 
 func (a *app) openSnippets() {
 	if a.store == nil {
-		a.toast = "The database is not open."
+		a.toast = a.msg(nil).CommonDbNotOpen()
 		return
 	}
 	a.snippets = snippetDialog{open: true}
@@ -65,17 +64,18 @@ func (a *app) prepareSnippet(s store.Snippet) {
 
 func (a *app) runSnippet() {
 	d := &a.snippets
+	m := a.msg(nil)
 	var targets []*terminal.Terminal
 	if d.batch != nil {
 		var err error
-		targets, err = chosenTerminals(d.batch)
+		targets, err = a.chosenTerminals(m, d.batch)
 		if err != nil {
 			d.err = err.Error()
 			return
 		}
 	} else {
 		if a.active < 0 || a.active >= len(a.tabs) || a.tabs[a.active].state != tabConnected || d.target == nil || a.tabs[a.active].term != d.target {
-			d.err = "This terminal session has ended."
+			d.err = m.SnipSessionEnded()
 			return
 		}
 		targets = append(targets, d.target)
@@ -93,9 +93,10 @@ func (a *app) snippetsView(c *ui.Context) {
 	d := &a.snippets
 	t := c.Theme()
 	p := palette(t)
+	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
 		ui.Column(c).Width(470).Gap(14).Children(func() {
-			sheetHeader(c, "Snippets", "Run saved commands in the active terminal or across multiple sessions.")
+			sheetHeader(c, m.SidebarSnippets(), m.SnipSubtitle())
 			if d.err != "" {
 				ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
 			}
@@ -110,10 +111,10 @@ func (a *app) snippetsView(c *ui.Context) {
 			}
 			switch {
 			case d.deleting:
-				ui.Text(c, "Delete “"+d.draft.Name+"”?").FontSize(14).FontWeight(500)
+				ui.Text(c, m.SnipDeleteConfirm(d.draft.Name)).FontSize(14).FontWeight(500)
 				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-					ui.Button(c, "Cancel").OnClick(back)
-					ui.Button(c, "Delete snippet").OnClick(func() {
+					ui.Button(c, m.CommonCancel()).OnClick(back)
+					ui.Button(c, m.SnipDeleteBtn()).OnClick(func() {
 						if err := a.store.DeleteSnippet(context.Background(), d.draft.ID); err != nil {
 							d.err = err.Error()
 							return
@@ -123,13 +124,13 @@ func (a *app) snippetsView(c *ui.Context) {
 					})
 				})
 			case d.editing:
-				insetCard(c, "SNIPPET", func() {
-					ui.TextInput(c.Key("name"), &d.draft.Name).Placeholder("Name").AutoFocus()
-					ui.TextArea(c.Key("body"), &d.draft.Body).Label("Command").Placeholder("Command (optional variables: {{name}})").Lines(3, 8)
+				insetCard(c, m.SnipSecSnippet(), func() {
+					ui.TextInput(c.Key("name"), &d.draft.Name).Placeholder(m.SnipNamePlaceholder()).AutoFocus()
+					ui.TextArea(c.Key("body"), &d.draft.Body).Label(m.SnipCommandLabel()).Placeholder(m.SnipCommandPlaceholder()).Lines(3, 8)
 				})
 				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-					ui.Button(c, "Cancel").OnClick(back)
-					ui.PrimaryButton(c, "Save snippet").OnClick(func() {
+					ui.Button(c, m.CommonCancel()).OnClick(back)
+					ui.PrimaryButton(c, m.SnipSaveBtn()).OnClick(func() {
 						if err := a.store.SaveSnippet(context.Background(), d.draft); err != nil {
 							d.err = err.Error()
 							return
@@ -148,7 +149,7 @@ func (a *app) snippetsView(c *ui.Context) {
 							}
 							for i, name := range d.variables {
 								ui.Text(c, name).FontSize(12).FontWeight(500)
-								input := ui.TextInput(c.Key(name), &d.values[i]).Label("Value for " + name)
+								input := ui.TextInput(c.Key(name), &d.values[i]).Label(m.SnipValueFor(name))
 								if i == 0 {
 									input.AutoFocus()
 								}
@@ -157,9 +158,9 @@ func (a *app) snippetsView(c *ui.Context) {
 					})
 				})
 				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-					ui.Button(c, "Cancel").OnClick(back)
+					ui.Button(c, m.CommonCancel()).OnClick(back)
 					if d.batch == nil {
-						ui.PrimaryButton(c, "Run snippet").OnClick(a.runSnippet)
+						ui.PrimaryButton(c, m.SnipRunBtn()).OnClick(a.runSnippet)
 					} else {
 						count := 0
 						for _, choice := range d.batch {
@@ -167,34 +168,34 @@ func (a *app) snippetsView(c *ui.Context) {
 								count++
 							}
 						}
-						ui.PrimaryButton(c, fmt.Sprintf("Run in %d sessions", count)).Disabled(count == 0).OnClick(a.runSnippet)
+						ui.PrimaryButton(c, m.SnipRunInSessions(count)).Disabled(count == 0).OnClick(a.runSnippet)
 					}
 				})
 			default:
 				ui.Scroll(c).MaxHeight(300).Children(func() {
 					ui.Column(c).Gap(6).Children(func() {
 						if len(d.list) == 0 {
-							ui.Text(c, "No snippets saved yet.").FontSize(12.5).TextColor(t.TextMuted).Padding(8, 4)
+							ui.Text(c, m.SnipEmptyTitle()).FontSize(12.5).TextColor(t.TextMuted).Padding(8, 4)
 						}
 						for _, s := range d.list {
 							ui.Column(c.Key(s.ID)).Padding(10).Gap(6).Radius(8).Background(p.elevated).Border(1, p.border).Children(func() {
 								ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 									ui.Text(c, s.Name).FontSize(13).FontWeight(500).Grow(1).SingleLine()
-									ui.Button(c, "Run").Disabled(d.target == nil).OnClick(func() { a.prepareSnippet(s) })
+									ui.Button(c, m.CommonRun()).Disabled(d.target == nil).OnClick(func() { a.prepareSnippet(s) })
 									if len(a.tabs) > 1 {
-										ui.Button(c, "Run in…").OnClick(func() {
+										ui.Button(c, m.SnipRunInEllipsis()).OnClick(func() {
 											d.batch = a.sessionChoices()
 											if len(d.batch) == 0 {
 												d.batch = nil
-												d.err = "Open a connected terminal first."
+												d.err = m.SnipNeedTerminal()
 												return
 											}
 											d.err = ""
 											a.prepareSnippet(s)
 										})
 									}
-									ui.Button(c, "Edit").OnClick(func() { d.draft = s; d.editing = true })
-									ui.Button(c, "Delete").OnClick(func() { d.draft = s; d.deleting = true })
+									ui.Button(c, m.CommonEdit()).OnClick(func() { d.draft = s; d.editing = true })
+									ui.Button(c, m.CommonDelete()).OnClick(func() { d.draft = s; d.deleting = true })
 								})
 								ui.Text(c, s.Body).Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
 							})
@@ -202,8 +203,8 @@ func (a *app) snippetsView(c *ui.Context) {
 					})
 				})
 				ui.Row(c).Gap(8).Justify(ui.SpaceBetween).Children(func() {
-					ui.Button(c, "New snippet").OnClick(func() { d.draft = store.Snippet{}; d.editing = true })
-					ui.PrimaryButton(c, "Done").OnClick(func() { d.open = false })
+					ui.Button(c, m.SnipNewBtn()).OnClick(func() { d.draft = store.Snippet{}; d.editing = true })
+					ui.PrimaryButton(c, m.CommonDone()).OnClick(func() { d.open = false })
 				})
 			}
 		})

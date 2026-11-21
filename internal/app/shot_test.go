@@ -98,6 +98,37 @@ func TestShots(t *testing.T) {
 	tt.Frame()
 	save(t, tt.Image(), filepath.Join(dir, "dark-form.png"))
 	a.form.open = false
+
+	// Simplified Chinese (zh-Hans) dark mode screenshots
+	tt.SetLocale("zh-Hans")
+	a.locale = "zh-Hans"
+	a.active = -1
+	a.sidebarHidden = false
+	a.vaultSection = ""
+	a.inspectGroup = ""
+	a.selected = api.ID
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "zh-dark-vault.png"))
+
+	a.selectVaultSection(prod.ID)
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "zh-dark-group.png"))
+
+	a.vaultSection = ""
+	a.openSettings()
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "zh-dark-settings.png"))
+	a.settings.open = false
+
+	a.commandPalette()
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "zh-dark-palette.png"))
+	a.launcher.open = false
+
+	a.editHost(api)
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "zh-dark-form.png"))
+	a.form.open = false
 }
 
 func save(t *testing.T, img *image.RGBA, path string) {

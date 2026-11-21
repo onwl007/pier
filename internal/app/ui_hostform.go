@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,12 +42,9 @@ type hostForm struct {
 	jump       string // the jump host's option, noJump for none
 	err        string
 	connect    bool // connect once saved
-	// retry is the failed tab the form was opened from, which connecting
-	// dials again rather than opening another tab.
-	retry *tab
+	retry      *tab
 }
 
-var markerOptions = []string{"None", "Red", "Orange", "Green", "Blue", "Purple"}
 var markerColors = map[string]ui.Color{
 	"Red": ui.Hex("#FF453A"), "Orange": ui.Hex("#FF9F0A"), "Green": ui.Hex("#30D158"),
 	"Blue": ui.Hex("#0A84FF"), "Purple": ui.Hex("#5E5CE6"),
@@ -57,18 +53,25 @@ var markerColors = map[string]ui.Color{
 const noJump = "None (connect directly)"
 
 func (a *app) newHost() {
-	a.form = hostForm{credential: hostLogin, open: true, color: "None", port: "22", jump: noJump, group: noGroup}
+	m := a.msg(nil)
+	a.form = hostForm{
+		credential: m.CredHostLogin(),
+		open:       true,
+		color:      m.ColorNone(),
+		port:       "22",
+		jump:       m.HostFormNoJump(),
+		group:      m.GroupsNoGroup(),
+	}
 	if len(a.groups) > 0 {
-		a.form.jump = inheritJump
+		a.form.jump = m.GroupsInheritJump()
 		a.form.auth = formGroup
 	}
 }
 
-// jumpOptions lists the hosts that h may jump through, as the form's
-// options, with their IDs: every other host whose own way there does not
-// go through h. The first option, noJump, has ID "".
 func (a *app) jumpOptions(h store.Host) (labels, ids []string) {
-	labels, ids = []string{noJump}, []string{""}
+	m := a.msg(nil)
+	inherit := m.GroupsInheritJump()
+	labels, ids = []string{m.HostFormNoJump()}, []string{""}
 	for _, j := range a.hosts {
 		if j.ID == h.ID && h.ID != "" {
 			continue
@@ -83,7 +86,7 @@ func (a *app) jumpOptions(h store.Host) (labels, ids []string) {
 		if t := j.Target(); t != label {
 			label += " (" + t + ")"
 		}
-		for label == inheritJump || slices.Contains(labels, label) {
+		for label == inherit || slices.Contains(labels, label) {
 			label += " "
 		}
 		labels, ids = append(labels, label), append(ids, j.ID)
@@ -92,29 +95,34 @@ func (a *app) jumpOptions(h store.Host) (labels, ids []string) {
 }
 
 func (a *app) editHost(h store.Host) {
-	f := hostForm{credential: hostLogin,
-		open:     true,
-		host:     h,
-		proxyURL: h.ProxyURL, label: h.Label, tags: h.Tags, color: cmp.Or(h.Color, "None"),
-		address:  h.Address,
-		port:     strconv.Itoa(h.Port),
-		username: h.Username,
-		keyPath:  h.KeyPath,
-		jump:     noJump,
-		group:    a.groupLabel(h.GroupID),
+	m := a.msg(nil)
+	f := hostForm{
+		credential: m.CredHostLogin(),
+		open:       true,
+		host:       h,
+		proxyURL:   h.ProxyURL,
+		label:      h.Label,
+		tags:       h.Tags,
+		color:      colorLabel(m, cmp.Or(h.Color, "None")),
+		address:    h.Address,
+		port:       strconv.Itoa(h.Port),
+		username:   h.Username,
+		keyPath:    h.KeyPath,
+		jump:       m.HostFormNoJump(),
+		group:      a.groupLabel(h.GroupID),
 	}
 	if len(a.groups) > 0 {
-		f.jump = inheritJump
+		f.jump = m.GroupsInheritJump()
 	}
 	labels, ids := a.jumpOptions(h)
 	if i := slices.Index(ids, h.JumpID); i > 0 {
 		f.jump = labels[i]
 	}
 	if h.JumpID == store.DirectJump {
-		f.jump = noJump
+		f.jump = m.HostFormNoJump()
 	}
 	if item, ok := a.credentialByID(h.CredentialID); ok {
-		f.credential = credentialLabel(item)
+		f.credential = a.credentialLabelFor(m, item)
 	}
 	if h.Auth == store.AuthAgent {
 		f.auth = formAgent
@@ -132,8 +140,8 @@ func (a *app) editHost(h store.Host) {
 	a.form = f
 }
 
-// saveHost validates and saves the form, reporting whether it did.
 func (a *app) saveHost() bool {
+	m := a.msg(nil)
 	f := &a.form
 	h := f.host
 	var tags []string
@@ -154,19 +162,18 @@ func (a *app) saveHost() bool {
 			return false
 		}
 	}
-	h.Color = f.color
+	h.Color = colorFromLabel(m, f.color)
 	if h.Color == "None" {
 		h.Color = ""
 	}
 	h.Label = strings.TrimSpace(f.label)
 	h.Address = strings.TrimSpace(f.address)
 	h.Username = strings.TrimSpace(f.username)
-	// "user@host" typed into the address fills the username too.
 	if u, rest, ok := strings.Cut(h.Address, "@"); ok && h.Username == "" {
 		h.Username, h.Address = u, rest
 	}
 	if h.Address == "" {
-		f.err = "Enter the host's address."
+		f.err = m.HostFormErrAddress()
 		return false
 	}
 	port, err := strconv.Atoi(strings.TrimSpace(f.port))
@@ -174,7 +181,7 @@ func (a *app) saveHost() bool {
 		port, err = 22, nil
 	}
 	if err != nil || port < 1 || port > 65535 {
-		f.err = "The port is a number from 1 to 65535."
+		f.err = m.HostFormErrPort()
 		return false
 	}
 	h.Port = port
@@ -188,7 +195,7 @@ func (a *app) saveHost() bool {
 	} else if f.auth == formKey {
 		h.Auth, h.KeyPath = store.AuthKey, strings.TrimSpace(f.keyPath)
 		if h.KeyPath == "" {
-			f.err = "Choose the private key file."
+			f.err = m.HostFormErrKeyPath()
 			return false
 		}
 	}
@@ -202,7 +209,7 @@ func (a *app) saveHost() bool {
 	if i := slices.Index(labels, f.jump); i > 0 {
 		h.JumpID = ids[i]
 	}
-	if f.jump == noJump && h.GroupID != "" {
+	if (f.jump == noJump || f.jump == m.HostFormNoJump()) && h.GroupID != "" {
 		h.JumpID = store.DirectJump
 	}
 	if _, _, err := a.groups.Route(a.hosts, h); err != nil {
@@ -210,7 +217,7 @@ func (a *app) saveHost() bool {
 		return false
 	}
 	if a.store == nil {
-		f.err = "The database is not open."
+		f.err = m.CommonDbNotOpen()
 		return false
 	}
 	secret := f.secret
@@ -231,7 +238,6 @@ func (a *app) saveHost() bool {
 	}
 	a.reload()
 	a.selected = saved.ID
-	// Open tabs of the host take its new title.
 	for _, t := range a.tabs {
 		if t.host.ID == saved.ID {
 			t.host = saved
@@ -248,13 +254,12 @@ func (a *app) saveHost() bool {
 	return true
 }
 
-// chooseKey asks for a private key file, on a goroutine as the dialog
-// waits for the user.
 func (a *app) chooseKey() {
+	title := a.msg(nil).HostFormChooseKeyTitle()
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent:          a.win,
-			Title:           "Choose a private key",
+			Title:           title,
 			DefaultPath:     homeSSH(),
 			ShowHiddenFiles: true,
 		})
@@ -268,90 +273,91 @@ func (a *app) chooseKey() {
 func (a *app) hostFormView(c *ui.Context) {
 	f := &a.form
 	t := c.Theme()
-	title := "New Host"
+	m := a.msg(c)
+	title := m.HostFormNewTitle()
 	if f.host.ID != "" {
-		title = "Edit Host"
+		title = m.HostFormEditTitle()
 	}
 	ui.Modal(c, &f.open, func() {
 		ui.Column(c).Width(490).Gap(12).Children(func() {
-			sheetHeader(c, title, "Configure host endpoint, authentication and jump routing.")
+			sheetHeader(c, title, m.HostFormSubtitle())
 			ui.Scroll(c).MaxHeight(475).Children(func() {
 				ui.Column(c).Gap(10).Children(func() {
-					insetCard(c, "CONNECTION", func() {
+					insetCard(c, m.HostFormSecConnection(), func() {
 						ui.Form(c, func() {
-							ui.Field(c, "Label", func() {
-								ui.TextInput(c.Key("label"), &f.label).Placeholder("My server")
+							ui.Field(c, m.HostFormLabel(), func() {
+								ui.TextInput(c.Key("label"), &f.label).Placeholder(m.HostFormLabelPlaceholder())
 							})
-							ui.Field(c, "Address", func() {
+							ui.Field(c, m.HostFormAddress(), func() {
 								ui.Row(c).Gap(6).Children(func() {
-									ui.TextInput(c.Key("address"), &f.address).Label("Address").Placeholder("example.com or 10.0.0.2").AutoFocus().Grow(1)
-									ui.TextInput(c.Key("port"), &f.port).Label("Port").Placeholder("22").Width(72)
+									ui.TextInput(c.Key("address"), &f.address).Label(m.HostFormAddress()).Placeholder(m.HostFormAddressPlaceholder()).AutoFocus().Grow(1)
+									ui.TextInput(c.Key("port"), &f.port).Label(m.HostFormPort()).Placeholder("22").Width(72)
 								})
 							})
-							ui.Field(c, "Username", func() {
+							ui.Field(c, m.HostFormUsername(), func() {
 								ui.TextInput(c.Key("username"), &f.username).Placeholder("root")
 							})
 							if len(a.groups) > 0 {
-								ui.Field(c, "Group", func() { labels, _ := a.groupOptions(""); ui.Select(c.Key("group"), &f.group, labels) })
+								ui.Field(c, m.HostFormGroup(), func() { labels, _ := a.groupOptions(""); ui.Select(c.Key("group"), &f.group, labels) })
 							}
-							ui.Field(c, "Tags / color", func() {
+							ui.Field(c, m.HostFormTagsColor(), func() {
 								ui.Row(c).Gap(6).Children(func() {
-									ui.TextInput(c.Key("tags"), &f.tags).Label("Tags").Placeholder("Tags, comma-separated").Grow(1)
-									ui.Select(c.Key("color"), &f.color, markerOptions).Label("Marker color")
+									ui.TextInput(c.Key("tags"), &f.tags).Label(m.HostFormTags()).Placeholder(m.HostFormTagsPlaceholder()).Grow(1)
+									ui.Select(c.Key("color"), &f.color, colorLabels(m)).Label(m.HostFormMarkerColor())
 								})
 							})
 						})
 					})
-					insetCard(c, "AUTHENTICATION", func() {
+					insetCard(c, m.HostFormSecAuth(), func() {
 						ui.Form(c, func() {
 							if len(a.credentials) > 0 {
 								opts, _ := a.credentialOptions(false)
-								ui.Field(c, "Credential", func() { ui.Select(c, &f.credential, opts) })
-								if f.credential != hostLogin {
+								ui.Field(c, m.HostFormCredential(), func() { ui.Select(c, &f.credential, opts) })
+								if f.credential != m.CredHostLogin() && f.credential != hostLogin {
 									return
 								}
 							}
-							ui.Field(c, "Auth", func() {
+							ui.Field(c, m.HostFormAuth(), func() {
 								if len(a.groups) > 0 || f.auth == formGroup {
-									ui.Segmented(c.Key("auth"), &f.auth, "Password", "Private key", "SSH Agent", "Group default")
+									ui.Segmented(c.Key("auth"), &f.auth, m.HostFormAuthPassword(), m.HostFormAuthKey(), m.HostFormAuthAgent(), m.HostFormAuthGroup())
 								} else {
-									ui.Segmented(c.Key("auth"), &f.auth, "Password", "Private key", "SSH Agent")
+									ui.Segmented(c.Key("auth"), &f.auth, m.HostFormAuthPassword(), m.HostFormAuthKey(), m.HostFormAuthAgent())
 								}
 							})
 							if f.auth == formPassword {
-								ui.Field(c, "Password", func() {
+								ui.Field(c, m.HostFormPassword(), func() {
 									ui.TextInput(c.Key("password"), &f.secret).Password()
-								}).Description("Kept in the " + keychainName() + ".")
+								}).Description(m.HostFormKeychainDesc(keychainNameFor(m)))
 							} else if f.auth == formGroup {
-								ui.Field(c, "Passphrase", func() {
-									ui.TextInput(c.Key("groupsecret"), &f.secret).Password().Placeholder("If the inherited key is encrypted")
+								ui.Field(c, m.HostFormPassphrase(), func() {
+									ui.TextInput(c.Key("groupsecret"), &f.secret).Password().Placeholder(m.HostFormGroupSecretPlaceholder())
 								})
 							} else if f.auth == formKey {
-								ui.Field(c, "Key file", func() {
+								ui.Field(c, m.HostFormKeyFile(), func() {
 									ui.Row(c).Gap(6).Children(func() {
 										ui.TextInput(c.Key("keypath"), &f.keyPath).Placeholder("~/.ssh/id_ed25519").Grow(1)
-										if ui.Button(c.Key("choose"), "Choose…").Clicked() {
+										if ui.Button(c.Key("choose"), m.CommonChooseEllipsis()).Clicked() {
 											a.chooseKey()
 										}
 									})
 								})
-								ui.Field(c, "Passphrase", func() {
-									ui.TextInput(c.Key("passphrase"), &f.secret).Password().Placeholder("if the key has one")
-								}).Description("Kept in the " + keychainName() + ".")
+								ui.Field(c, m.HostFormPassphrase(), func() {
+									ui.TextInput(c.Key("passphrase"), &f.secret).Password().Placeholder(m.HostFormPassphrasePlaceholder())
+								}).Description(m.HostFormKeychainDesc(keychainNameFor(m)))
 							}
 						})
 					})
-					insetCard(c, "ROUTING & PROXY", func() {
+					insetCard(c, m.HostFormSecRouting(), func() {
 						ui.Form(c, func() {
-							ui.Field(c, "Jump host", func() {
+							ui.Field(c, m.HostFormJumpHost(), func() {
 								labels, _ := a.jumpOptions(f.host)
 								if len(a.groups) > 0 {
-									labels = append([]string{inheritJump}, labels...)
+									labels = append([]string{m.GroupsInheritJump()}, labels...)
 								}
 								ui.Select(c.Key("jump"), &f.jump, labels)
-							}).Description("Connect through this host first, as ssh -J.")
-							ui.Field(c, "First-hop proxy", func() {
-								ui.TextInput(c.Key("proxy"), &f.proxyURL).Label("Proxy URL").Placeholder("socks5://host:port or http://host:port")
+							}).Description(m.HostFormJumpDesc())
+							ui.Field(c, m.HostFormFirstHopProxy(), func() {
+								ui.TextInput(c.Key("proxy"), &f.proxyURL).Label(m.HostFormProxyURL()).Placeholder(m.HostFormProxyPlaceholder())
 							})
 						})
 					})
@@ -361,16 +367,16 @@ func (a *app) hostFormView(c *ui.Context) {
 				ui.Text(c, f.err).FontSize(12).TextColor(t.Danger)
 			}
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("cancel"), "Cancel").Clicked() {
+				if ui.Button(c.Key("cancel"), m.CommonCancel()).Clicked() {
 					f.open = false
 				}
-				if ui.Button(c.Key("save"), "Save").Clicked() {
+				if ui.Button(c.Key("save"), m.CommonSave()).Clicked() {
 					f.connect = false
 					if a.saveHost() {
 						f.open = false
 					}
 				}
-				if ui.PrimaryButton(c.Key("saveConnect"), "Save & Connect").Clicked() {
+				if ui.PrimaryButton(c.Key("saveConnect"), m.HostFormSaveConnect()).Clicked() {
 					f.connect = true
 					if a.saveHost() {
 						f.open = false
@@ -388,13 +394,14 @@ type duplicateDialog struct {
 
 func (a *app) duplicateHostView(c *ui.Context) {
 	d := &a.duplicating
+	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c).Width(320).Gap(12).Children(func() {
-			ui.Text(c, "Duplicate host").Bold()
-			ui.TextInput(c, &d.name).Label("Copy name").AutoFocus()
+		ui.Column(c).Width(340).Gap(12).Children(func() {
+			sheetHeader(c, m.DupTitle(), "")
+			ui.TextInput(c, &d.name).Label(m.DupCopyName()).AutoFocus()
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				ui.Button(c, "Cancel").OnClick(func() { d.open = false })
-				ui.PrimaryButton(c, "Duplicate").Disabled(strings.TrimSpace(d.name) == "").OnClick(func() {
+				ui.Button(c, m.CommonCancel()).OnClick(func() { d.open = false })
+				ui.PrimaryButton(c, m.CommonDuplicate()).Disabled(strings.TrimSpace(d.name) == "").OnClick(func() {
 					d.open = false
 					source, name := d.sourceID, d.name
 					go func() {
@@ -436,10 +443,11 @@ func (a *app) selectHostsForDeletion(first string) {
 
 func (a *app) deleteHostView(c *ui.Context) {
 	d := &a.deleting
+	m := a.msg(c)
 	if d.choosing {
 		ui.Modal(c, &d.choosing, func() {
 			ui.Column(c).Width(360).Gap(12).Children(func() {
-				ui.Text(c, "Select hosts to delete").Bold()
+				sheetHeader(c, m.DelSelectTitle(), "")
 				ui.Scroll(c).Height(230).Children(func() {
 					ui.Column(c).Gap(4).Children(func() {
 						for i := range d.choices {
@@ -449,8 +457,8 @@ func (a *app) deleteHostView(c *ui.Context) {
 					})
 				})
 				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-					ui.Button(c, "Cancel").OnClick(func() { d.choosing = false })
-					ui.PrimaryButton(c, "Continue").Disabled(!slices.ContainsFunc(d.choices, func(h hostChoice) bool { return h.selected })).OnClick(func() {
+					ui.Button(c, m.CommonCancel()).OnClick(func() { d.choosing = false })
+					ui.PrimaryButton(c, m.CommonContinue()).Disabled(!slices.ContainsFunc(d.choices, func(h hostChoice) bool { return h.selected })).OnClick(func() {
 						d.ids = nil
 						for _, h := range d.choices {
 							if h.selected {
@@ -467,15 +475,15 @@ func (a *app) deleteHostView(c *ui.Context) {
 	if !d.open {
 		return
 	}
-	title, message := "Delete “"+d.host.Title()+"”?", "Its saved password goes too. Open sessions stay open."
+	title, message := m.DelHostTitle(d.host.Title()), m.DelHostMsg()
 	ids := d.ids
 	if len(ids) > 0 {
-		title = fmt.Sprintf("Delete %d selected hosts?", len(ids))
-		message = "Their saved passwords go too. Open sessions stay open."
+		title = m.DelMultiTitle(len(ids))
+		message = m.DelMultiMsg()
 	} else {
 		ids = []string{d.host.ID}
 	}
-	switch ui.AlertDialog(c, &d.open, title, message, "Cancel", "Delete") {
+	switch ui.AlertDialog(c, &d.open, title, message, m.CommonCancel(), m.CommonDelete()) {
 	case 1:
 		if a.store != nil {
 			if err := a.store.DeleteHosts(context.Background(), ids); err != nil {
