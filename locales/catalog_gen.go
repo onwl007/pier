@@ -754,6 +754,26 @@ func (msgs Messages) TabSnippetsTip() string {
 	return Catalog.Format(msgs.locale, "tabSnippetsTip", nil)
 }
 
+// TabKeys says "Keys"
+// in the language the app shows.
+func TabKeys() string { return In(i18n.Locale()).TabKeys() }
+
+// TabKeys says "Keys"
+// in the language of msgs.
+func (msgs Messages) TabKeys() string {
+	return Catalog.Format(msgs.locale, "tabKeys", nil)
+}
+
+// TabKeysTip says "Toggle extra terminal keys bar"
+// in the language the app shows.
+func TabKeysTip() string { return In(i18n.Locale()).TabKeysTip() }
+
+// TabKeysTip says "Toggle extra terminal keys bar"
+// in the language of msgs.
+func (msgs Messages) TabKeysTip() string {
+	return Catalog.Format(msgs.locale, "tabKeysTip", nil)
+}
+
 // VaultAllHosts says "All Hosts"
 // in the language the app shows.
 func VaultAllHosts() string { return In(i18n.Locale()).VaultAllHosts() }

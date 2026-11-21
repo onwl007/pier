@@ -29,8 +29,9 @@ func (a *app) view(c *ui.Context) {
 	if c.Vibrancy() {
 		c.Root().Background(ui.Transparent)
 	}
+	compact := isCompact(c)
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		if !a.sidebarHidden {
+		if !compact && !a.sidebarHidden {
 			side := ui.Column(c.Key("sidebar")).Width(sidebarWidth).Shrink(0)
 			if !c.Vibrancy() {
 				side.Background(p.sidebarSolid)
@@ -44,6 +45,15 @@ func (a *app) view(c *ui.Context) {
 			a.broadcastBar(c)
 		})
 	})
+	if compact && a.mobileDrawer {
+		_, wh := c.Size()
+		drawerH := max(320, wh-96)
+		ui.Modal(c, &a.mobileDrawer, func() {
+			ui.Column(c.Key("mobileDrawer")).Width(modalWidth(c, 300)).Height(drawerH).Children(func() {
+				a.sidebar(c)
+			})
+		})
+	}
 	a.hostFormView(c)
 	a.deleteHostView(c)
 	a.logDialogView(c)
@@ -145,24 +155,28 @@ func (a *app) tabBar(c *ui.Context) {
 	t := c.Theme()
 	p := palette(t)
 	m := a.msg(c)
+	compact := isCompact(c)
 	bar := c.TitleBar()
 	h := max(bar.Height, tabBarHeight)
 	leftPad := float32(10)
-	if a.sidebarHidden && bar.Left > 0 {
+	if (a.sidebarHidden || compact) && bar.Left > 0 {
 		leftPad = bar.Left + 8
 	}
 	rightPad := max(bar.Right+8, 10)
 
 	ui.Row(c.Key("tabbar")).Height(h).Padding(0, rightPad, 0, leftPad).Gap(4).AlignItems(ui.Center).
 		DragWindow().Children(func() {
-		if a.sidebarHidden {
+		if compact {
+			ghostIconButton(c, "showSidebar", m.SidebarShow(), m.SidebarShowTip(modKey()),
+				"sidebar.leading", iconSidebar, a.mobileDrawer, ui.Transparent, func() { a.mobileDrawer = !a.mobileDrawer })
+		} else if a.sidebarHidden {
 			ghostIconButton(c, "showSidebar", m.SidebarShow(), m.SidebarShowTip(modKey()),
 				"sidebar.leading", iconSidebar, false, t.TextMuted, func() { a.sidebarHidden = false })
 		}
 
 		a.tabButton(c, -1, "home", "house", iconHome, m.TabVault(), tabConnected)
 
-		if a.sidebarHidden {
+		if a.sidebarHidden && !compact {
 			ghostIconButton(c, "tabLocal", m.SidebarLocalShell(), m.SidebarNewLocalShellTip(),
 				"terminal", iconTerminal, false, t.TextMuted, a.localShell)
 		}
@@ -171,27 +185,32 @@ func (a *app) tabBar(c *ui.Context) {
 			ui.Box(c).Size(1, 16).Background(p.border).Margin(0, 2)
 		}
 
-		for i, tb := range a.tabs {
-			sfName, fb := "terminal", iconTerminal
-			if tb.files != nil && tb.files.visible {
-				sfName, fb = "folder", iconFolder
-			}
-			a.tabButton(c, i, tb.id, sfName, fb, a.tabLabel(i), tb.state)
-		}
+		ui.ScrollHorizontal(c.Key("tabStrip")).Grow(1).Shrink(1).Scrollbars(false).Children(func() {
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				for i, tb := range a.tabs {
+					sfName, fb := "terminal", iconTerminal
+					if tb.files != nil && tb.files.visible {
+						sfName, fb = "folder", iconFolder
+					}
+					a.tabButton(c, i, tb.id, sfName, fb, a.tabLabel(i), tb.state)
+				}
 
-		ghostIconButton(c, "tabQuick", m.TabQuickConnect(), m.TabQuickConnectTip(modKey()),
-			"plus", iconPlus, false, t.TextMuted, a.quickConnect)
-
-		ui.Spacer(c)
+				ghostIconButton(c, "tabQuick", m.TabQuickConnect(), m.TabQuickConnectTip(modKey()),
+					"plus", iconPlus, false, t.TextMuted, a.quickConnect)
+			})
+		})
 
 		// Contextual right toolbar
 		if a.active >= 0 && a.active < len(a.tabs) {
 			tb := a.tabs[a.active]
 			if tb.state == tabConnected {
-				toolbarChip(c, "tabSnippets", m.SidebarSnippets(), m.SidebarSnippets(), m.TabSnippetsTip(),
-					"chevron.left.forwardslash.chevron.right", iconCode, false, t.TextMuted, a.openSnippets)
+				inFiles := tb.files != nil && tb.files.visible
+				if !compact {
+					toolbarChip(c, "tabSnippets", m.SidebarSnippets(), m.SidebarSnippets(), m.TabSnippetsTip(),
+						"chevron.left.forwardslash.chevron.right", iconCode, false, t.TextMuted, a.openSnippets)
+				}
 				if a.canSFTP(tb) {
-					if tb.files != nil && tb.files.visible {
+					if inFiles {
 						toolbarChip(c, "tabTerm", m.TabTerminal(), m.TabTerminal(), m.TabTerminalTip(),
 							"terminal", iconTerminal, true, t.Accent, func() { tb.files.visible = false })
 					} else {
@@ -199,7 +218,12 @@ func (a *app) tabBar(c *ui.Context) {
 							"folder", iconFolder, false, t.TextMuted, a.openFiles)
 					}
 				}
-				if tb.sess != nil {
+				if !inFiles {
+					keysOn := a.showExtraKeys(c)
+					ghostIconButton(c, "tabKeys", m.TabKeys(), m.TabKeysTip(),
+						"keyboard", iconKeyboard, keysOn, ui.Transparent, func() { a.toggleExtraKeys(c) })
+				}
+				if tb.sess != nil && !compact {
 					activeCount := a.tabActiveForwardCount(tb)
 					fwdCaption := m.TabForwards()
 					fwdTint := t.TextMuted
@@ -212,14 +236,20 @@ func (a *app) tabBar(c *ui.Context) {
 					toolbarChip(c, "forwards", m.TabPortForwards(), fwdCaption, m.TabPortForwards(),
 						"arrow.up.right", iconForward, fwdActive, fwdTint, a.openForwards)
 				}
-				ghostIconButton(c, "tabSplit", m.TabSplitRight(), m.TabSplitRightTip(),
-					"rectangle.split.2x1", iconSplitRight, tb.split != nil, ui.Transparent, func() { a.splitTab(c, tb, false) })
-				if tb.log != nil {
-					a.logControls(c, tb)
+				if !compact {
+					ghostIconButton(c, "tabSplit", m.TabSplitRight(), m.TabSplitRightTip(),
+						"rectangle.split.2x1", iconSplitRight, tb.split != nil, ui.Transparent, func() { a.splitTab(c, tb, false) })
+					if tb.log != nil {
+						a.logControls(c, tb)
+					}
 				}
 			}
 		} else {
-			toolbarChip(c, "tabPalette", m.TabCommands(), modKey()+"K", m.TabCommandsTip(modKey()),
+			caption := modKey() + "K"
+			if compact {
+				caption = ""
+			}
+			toolbarChip(c, "tabPalette", m.TabCommands(), caption, m.TabCommandsTip(modKey()),
 				"magnifyingglass", iconSearch, false, t.TextMuted, a.commandPalette)
 		}
 	})
@@ -501,8 +531,14 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 					view.AutoFocus()
 				}
 				if tb.state == tabConnected {
+					if a.showExtraKeys(c) {
+						a.terminalExtraKeysBar(c, tb)
+					}
 					a.terminalStatusBar(c, tb)
 				}
+			} else if tb.state == tabConnected && a.showExtraKeys(c) {
+				ui.Spacer(c)
+				a.terminalExtraKeysBar(c, tb)
 			}
 			if tb.state == tabClosed {
 				ui.Divider(c)

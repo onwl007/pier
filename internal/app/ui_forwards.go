@@ -211,7 +211,7 @@ func (a *app) forwardsView(c *ui.Context) {
 	p := palette(t)
 	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c).Width(520).Gap(14).Children(func() {
+		ui.Column(c).Width(modalWidth(c, 520)).Gap(14).Children(func() {
 			sheetHeader(c, m.FwdModalTitle(d.tab.host.Title()), m.FwdModalSub())
 			if d.err != "" {
 				ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)

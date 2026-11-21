@@ -96,6 +96,8 @@ func (a *app) resolveGroupDefaults(groupID string) groupDefaults {
 func (a *app) selectVaultSection(sec string) {
 	a.active = -1
 	a.sidebarHidden = false
+	a.mobileDrawer = false
+	a.mobileInspector = false
 	a.vaultSection = sec
 	a.inspectGroup = ""
 	if _, ok := a.groups[sec]; ok {
@@ -166,7 +168,13 @@ func (a *app) sidebar(c *ui.Context) {
 			}
 			ui.Spacer(c)
 			ghostIconButton(c, "hideSidebar", m.SidebarHide(), m.SidebarHideTip(modKey()),
-				"sidebar.leading", iconSidebar, false, t.TextMuted, func() { a.sidebarHidden = true })
+				"sidebar.leading", iconSidebar, false, t.TextMuted, func() {
+					if isCompact(c) {
+						a.mobileDrawer = false
+					} else {
+						a.sidebarHidden = true
+					}
+				})
 		})
 
 		ui.Row(c.Key("searchRow")).Padding(0, 10, 10, 10).Children(func() {
@@ -239,16 +247,16 @@ func (a *app) sidebar(c *ui.Context) {
 				glyph(c, "terminal", iconTerminal, 13, t.TextMuted)
 				ui.Text(c, m.SidebarLocalShell()).FontSize(12).TextColor(t.TextMuted).SingleLine()
 			})
-			localBtn.OnClick(a.localShell)
+			localBtn.OnClick(func() { a.mobileDrawer = false; a.localShell() })
 
 			ui.Spacer(c)
 
-			ghostIconButton(c, "backups", m.SidebarBackups(), m.SidebarBackupsTip(), "archivebox", iconArchive, false, t.TextMuted, a.openBackup)
-			ghostIconButton(c, "sync", m.SidebarSync(), m.SidebarSyncTip(), "icloud", iconCloud, false, t.TextMuted, a.openFolderSync)
+			ghostIconButton(c, "backups", m.SidebarBackups(), m.SidebarBackupsTip(), "archivebox", iconArchive, false, t.TextMuted, func() { a.mobileDrawer = false; a.openBackup() })
+			ghostIconButton(c, "sync", m.SidebarSync(), m.SidebarSyncTip(), "icloud", iconCloud, false, t.TextMuted, func() { a.mobileDrawer = false; a.openFolderSync() })
 			if a.lock.verifier != nil {
-				ghostIconButton(c, "lockNow", m.SidebarLock(), m.SidebarLockTip(modKey()), "lock", iconLock, false, t.TextMuted, a.lockNow)
+				ghostIconButton(c, "lockNow", m.SidebarLock(), m.SidebarLockTip(modKey()), "lock", iconLock, false, t.TextMuted, func() { a.mobileDrawer = false; a.lockNow() })
 			}
-			ghostIconButton(c, "settings", m.SidebarSettings(), m.SidebarSettingsTip(modKey()), "gearshape", iconSettings, false, t.TextMuted, a.openSettings)
+			ghostIconButton(c, "settings", m.SidebarSettings(), m.SidebarSettingsTip(modKey()), "gearshape", iconSettings, false, t.TextMuted, func() { a.mobileDrawer = false; a.openSettings() })
 		})
 	})
 }
@@ -382,6 +390,7 @@ func (a *app) home(c *ui.Context) {
 		return
 	}
 
+	compact := isCompact(c)
 	showInspector := false
 	if a.inspectGroup != "" {
 		_, showInspector = a.groups[a.inspectGroup]
@@ -393,15 +402,28 @@ func (a *app) home(c *ui.Context) {
 	ui.Row(c.Key("vaultShell")).Grow(1).AlignItems(ui.Stretch).Children(func() {
 		ui.Column(c.Key("vaultCanvas")).Grow(1).Basis(0).Background(p.canvas).Children(func() {
 			a.vaultHeader(c)
-			a.vaultHostsBody(c, showInspector)
+			a.vaultHostsBody(c, showInspector && !compact)
 		})
-		if showInspector {
+		if showInspector && !compact {
 			ui.Divider(c)
 			ui.Column(c.Key("vaultInspector")).Width(inspectorWidth).Background(t.Background).Children(func() {
 				a.inspectorView(c)
 			})
 		}
 	})
+	if compact && showInspector && a.mobileInspector {
+		_, wh := c.Size()
+		sheetH := min(float32(520), max(300, wh-96))
+		ui.Modal(c, &a.mobileInspector, func() {
+			ui.Column(c.Key("mobileInspector")).Width(modalWidth(c, 360)).Height(sheetH).Children(func() {
+				a.inspectorView(c)
+			})
+		})
+		if !a.mobileInspector {
+			a.selected = ""
+			a.inspectGroup = ""
+		}
+	}
 }
 
 func (a *app) vaultHeader(c *ui.Context) {
@@ -411,7 +433,11 @@ func (a *app) vaultHeader(c *ui.Context) {
 	g, inGroup := a.groups[a.vaultSection]
 	visibleCount := len(a.vaultVisibleHosts())
 
-	ui.Row(c.Key("vaultHeader")).Height(52).Padding(0, 20).Gap(10).AlignItems(ui.Center).Children(func() {
+	hPad := float32(20)
+	if isCompact(c) {
+		hPad = 12
+	}
+	ui.Row(c.Key("vaultHeader")).Height(52).Padding(0, hPad).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Row(c).Grow(1).Gap(6).AlignItems(ui.Center).Children(func() {
 			if inGroup {
 				lineage := a.groupLineage(g.ID)
@@ -840,6 +866,9 @@ func (a *app) attachHostBehavior(c *ui.Context, row ui.Element, h store.Host) (s
 	if row.Clicked() {
 		a.selected = h.ID
 		a.inspectGroup = ""
+		if isCompact(c) {
+			a.mobileInspector = true
+		}
 	}
 	if row.DoubleClicked() {
 		a.connect(h)
@@ -1013,12 +1042,12 @@ func (a *app) inspectorView(c *ui.Context) {
 				}
 			})
 			ghostIconButton(c, "closeInspector", m.InspClose(), m.InspClose(),
-				"xmark", iconClose, false, p.tertiary, func() { a.selected = ""; a.inspectGroup = "" })
+				"xmark", iconClose, false, p.tertiary, func() { a.selected = ""; a.inspectGroup = ""; a.mobileInspector = false })
 		})
 
 		ui.Row(c).Gap(8).Children(func() {
-			ui.PrimaryButton(c.Key("connect"), m.CommonConnect()).Grow(1).OnClick(func() { a.connect(h) })
-			ui.Button(c.Key("edit"), m.CommonEditEllipsis()).OnClick(func() { a.editHost(h) })
+			ui.PrimaryButton(c.Key("connect"), m.CommonConnect()).Grow(1).OnClick(func() { a.mobileInspector = false; a.connect(h) })
+			ui.Button(c.Key("edit"), m.CommonEditEllipsis()).OnClick(func() { a.mobileInspector = false; a.editHost(h) })
 		})
 
 		ui.Scroll(c.Key("inspScroll")).Grow(1).Children(func() {

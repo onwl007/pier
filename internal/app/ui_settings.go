@@ -108,7 +108,7 @@ func (a *app) settingsView(c *ui.Context) {
 	t := c.Theme()
 	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c).Width(500).Gap(14).Children(func() {
+		ui.Column(c).Width(modalWidth(c, 500)).Gap(14).Children(func() {
 			sheetHeader(c, m.SettingsTitle(), m.SettingsSubtitle())
 			insetCard(c, m.SettingsSecAppearance(), func() {
 				ui.Form(c, func() {

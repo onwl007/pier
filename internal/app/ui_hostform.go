@@ -279,7 +279,7 @@ func (a *app) hostFormView(c *ui.Context) {
 		title = m.HostFormEditTitle()
 	}
 	ui.Modal(c, &f.open, func() {
-		ui.Column(c).Width(490).Gap(12).Children(func() {
+		ui.Column(c).Width(modalWidth(c, 490)).Gap(12).Children(func() {
 			sheetHeader(c, title, m.HostFormSubtitle())
 			ui.Scroll(c).MaxHeight(475).Children(func() {
 				ui.Column(c).Gap(10).Children(func() {

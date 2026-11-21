@@ -131,6 +131,14 @@ type app struct {
 	locale      string
 	getLocaleFn func() string
 	setLocaleFn func(string)
+
+	// Responsive / mobile-friendly state & terminal extra-keys accessory bar.
+	mobileDrawer      bool
+	mobileInspector   bool
+	extraKeysOverride *bool
+	extraCtrl         bool
+	extraAlt          bool
+	extraKeysSendFn   func(tb *tab, data []byte)
 }
 
 // post runs fn on the main thread and redraws the window.

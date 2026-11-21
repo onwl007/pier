@@ -95,7 +95,7 @@ func (a *app) snippetsView(c *ui.Context) {
 	p := palette(t)
 	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c).Width(470).Gap(14).Children(func() {
+		ui.Column(c).Width(modalWidth(c, 470)).Gap(14).Children(func() {
 			sheetHeader(c, m.SidebarSnippets(), m.SnipSubtitle())
 			if d.err != "" {
 				ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)

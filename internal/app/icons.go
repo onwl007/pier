@@ -48,6 +48,7 @@ var (
 	iconSort        = icon(`<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>`)
 	iconCheckSquare = icon(`<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/>`)
 	iconLink        = icon(`<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>`)
+	iconKeyboard    = icon(`<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8"/>`)
 )
 
 // glyph draws a macOS SF Symbol when available, falling back to a matching SVG

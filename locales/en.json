@@ -76,6 +76,8 @@
   "tabCommands": "Commands",
   "tabCommandsTip": "Command palette ({mod}K)",
   "tabSnippetsTip": "Run snippet",
+  "tabKeys": "Keys",
+  "tabKeysTip": "Toggle extra terminal keys bar",
 
   "vaultAllHosts": "All Hosts",
   "vaultGridView": "Grid view",

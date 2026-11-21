@@ -75,6 +75,8 @@
   "tabCommands": "命令面板",
   "tabCommandsTip": "命令面板（{mod}K）",
   "tabSnippetsTip": "运行命令片段",
+  "tabKeys": "按键栏",
+  "tabKeysTip": "显示或隐藏终端快捷按键栏",
 
   "vaultAllHosts": "全部主机",
   "vaultGridView": "卡片视图",

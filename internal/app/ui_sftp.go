@@ -105,6 +105,7 @@ type fileBrowser struct {
 	edit           *remoteEdit
 	dialog         *sftpDialog
 	postListStatus string
+	mobilePane     int // 0 = Local, 1 = Remote on compact viewports
 }
 
 func (a *app) canSFTP(t *tab) bool {
@@ -1020,18 +1021,29 @@ func (a *app) filesView(c *ui.Context, t *tab) {
 			ui.Divider(c)
 		}
 		busy := b.cancel != nil || b.conflict
-		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-			a.filePaneView(c, t, false, busy)
+		compact := isCompact(c)
+		if compact {
+			ui.Row(c.Key("sftpMobileSwitch")).Padding(6, 10).Background(th.Background).Children(func() {
+				ui.Segmented(c.Key("sftpMobilePane"), &b.mobilePane, m.SftpLocal(), m.SftpRemote()).Grow(1)
+			})
 			ui.Divider(c)
-			a.filePaneView(c, t, true, busy)
-		})
+			ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+				a.filePaneView(c, t, b.mobilePane == 1, busy)
+			})
+		} else {
+			ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+				a.filePaneView(c, t, false, busy)
+				ui.Divider(c)
+				a.filePaneView(c, t, true, busy)
+			})
+		}
 		ui.Divider(c)
 
 		localSelection := b.local.activeEntries()
 		remoteSelection := b.remote.activeEntries()
 		canEditRemote := len(remoteSelection) == 1 && !remoteSelection[0].dir
 
-		ui.Row(c.Key("sftpFooter")).Padding(8, 14).Gap(8).AlignItems(ui.Center).Background(th.Background).Children(func() {
+		ui.Row(c.Key("sftpFooter")).Padding(8, 12).Gap(8).Wrap().AlignItems(ui.Center).Background(th.Background).Children(func() {
 			ui.Button(c, m.SftpUpload()).Disabled(busy || len(localSelection) == 0).OnClick(func() {
 				paths := make([]string, 0, len(localSelection))
 				for _, entry := range localSelection {
@@ -1131,8 +1143,15 @@ func (a *app) filePaneView(c *ui.Context, t *tab, remote, busy bool) {
 		})
 
 		// Row 2: Filter, sort, hidden toggle, multi-select, and file operations bar
-		ui.Row(c).Padding(0, 10, 7, 10).Gap(5).AlignItems(ui.Center).Background(th.Background).Children(func() {
-			ui.SearchField(c.Key("filter"), &p.filter).Placeholder(m.SftpFilterPlaceholder()).Grow(1)
+		toolbar := ui.Row(c).Padding(0, 10, 7, 10).Gap(5).AlignItems(ui.Center).Background(th.Background)
+		if isCompact(c) {
+			toolbar.Wrap()
+		}
+		toolbar.Children(func() {
+			search := ui.SearchField(c.Key("filter"), &p.filter).Placeholder(m.SftpFilterPlaceholder()).Grow(1)
+			if isCompact(c) {
+				search.MinWidth(130)
+			}
 
 			// New folder & new file
 			ghostIconButton(c, "newFolder", m.SftpNewFolderTitle(label), m.SftpNewFolder(), "folder.badge.plus", iconFolderPlus, false, th.TextMuted, func() {
@@ -1238,11 +1257,15 @@ func (a *app) filePaneView(c *ui.Context, t *tab, remote, busy bool) {
 		ui.Divider(c)
 
 		// Column header strip
+		winW, _ := c.Size()
+		showModCol := !(winW > 0 && winW < 540)
 		ui.Row(c).Padding(4, 16).Gap(8).AlignItems(ui.Center).Background(th.Surface.Alpha(0.55)).Children(func() {
 			ui.Text(c, m.SftpColName()).FontSize(10.5).FontWeight(600).TextColor(pal.tertiary).Grow(1).SingleLine()
 			ui.Text(c, m.SftpColSize()).FontSize(10.5).FontWeight(600).TextColor(pal.tertiary).Width(62).SingleLine()
 			ui.Text(c, m.SftpColPerms()).FontSize(10.5).FontWeight(600).TextColor(pal.tertiary).Width(38).SingleLine()
-			ui.Text(c, m.SftpColModified()).FontSize(10.5).FontWeight(600).TextColor(pal.tertiary).Width(78).SingleLine()
+			if showModCol {
+				ui.Text(c, m.SftpColModified()).FontSize(10.5).FontWeight(600).TextColor(pal.tertiary).Width(78).SingleLine()
+			}
 		})
 		ui.Divider(c)
 
@@ -1310,7 +1333,9 @@ func (a *app) filePaneView(c *ui.Context, t *tab, remote, busy bool) {
 						}
 						ui.Text(c, sizeStr).Font("monospace").FontSize(11).TextColor(th.TextMuted).Width(62).SingleLine()
 						ui.Text(c, formatPerm(entry.mode)).Font("monospace").FontSize(11).TextColor(pal.tertiary).Width(38).SingleLine()
-						ui.Text(c, formatModTime(entry.modTime)).Font("monospace").FontSize(10.5).TextColor(pal.tertiary).Width(78).SingleLine()
+						if showModCol {
+							ui.Text(c, formatModTime(entry.modTime)).Font("monospace").FontSize(10.5).TextColor(pal.tertiary).Width(78).SingleLine()
+						}
 					})
 
 					row.ContextMenu(func(menu *ui.Menu) {
@@ -1393,7 +1418,7 @@ func (a *app) sftpDialogView(c *ui.Context, t *tab) {
 	}
 
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c.Key(d.kind)).Width(440).Gap(14).Children(func() {
+		ui.Column(c.Key(d.kind)).Width(modalWidth(c, 440)).Gap(14).Children(func() {
 			switch d.kind {
 			case sftpOpNewFolder:
 				sheetHeader(c, m.SftpNewFolderTitle(side), m.SftpNewFolderSub(dir))

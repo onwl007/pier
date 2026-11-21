@@ -134,7 +134,7 @@ func (a *app) launcherView(c *ui.Context) {
 	mod := modKey()
 	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c.Key(d.commands)).Width(500).Gap(12).Children(func() {
+		ui.Column(c.Key(d.commands)).Width(modalWidth(c, 500)).Gap(12).Children(func() {
 			if !d.commands {
 				sheetHeader(c, m.LauncherQuickTitle(), m.LauncherQuickSubtitle())
 				ui.Row(c).Padding(4, 10).Gap(8).Radius(8).Background(t.Surface).Border(1, p.border).AlignItems(ui.Center).Children(func() {

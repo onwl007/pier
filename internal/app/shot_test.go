@@ -186,6 +186,31 @@ func TestShots(t *testing.T) {
 	sftpTab.files.status = "Transferred 3 files."
 	tt.Frame()
 	save(t, tt.Image(), filepath.Join(dir, "dark-sftp.png"))
+
+	// Mobile / compact viewport (390x844) screenshots in Chinese
+	tt.SetSize(390, 844)
+	tt.SetLocale("zh-Hans")
+	a.locale = "zh-Hans"
+	a.active = -1
+	a.vaultSection = ""
+	a.selected = ""
+	a.mobileDrawer = false
+	a.mobileInspector = false
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "mobile-zh-vault.png"))
+
+	a.active = len(a.tabs) - 1
+	sftpTab.files.visible = true
+	sftpTab.files.mobilePane = 1
+	sftpTab.files.status = "已完成 3 个文件的传输。"
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "mobile-zh-sftp.png"))
+
+	sftpTab.files.visible = false
+	a.extraCtrl = true
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "mobile-zh-terminal-keys.png"))
+	a.extraCtrl = false
 }
 
 func save(t *testing.T, img *image.RGBA, path string) {
