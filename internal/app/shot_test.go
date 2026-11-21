@@ -35,7 +35,17 @@ func TestShots(t *testing.T) {
 	prod.JumpID = bastion.ID
 	_, _ = a.store.SaveGroup(ctx, prod)
 
-	api, _ := a.store.Save(ctx, store.Host{Label: "prod-api-01", Address: "10.0.12.4", GroupID: aws.ID, Auth: store.AuthGroup, Color: "Red", Tags: "prod, gateway"})
+	api, _ := a.store.Save(ctx, store.Host{
+		Label:          "prod-api-01",
+		Address:        "10.0.12.4",
+		GroupID:        aws.ID,
+		Auth:           store.AuthGroup,
+		Color:          "Red",
+		Tags:           "prod, gateway",
+		StartupCommand: "cd /srv/api && tmux attach || tmux",
+		Env:            "APP_ENV=production\nLANG=en_US.UTF-8",
+		Notes:          "核心网关节点，变更前请先摘除 SLB 流量。",
+	})
 	_, _ = a.store.Save(ctx, store.Host{Label: "prod-db-ro-02", Address: "10.0.12.18", Username: "dba", GroupID: aws.ID, Auth: store.AuthGroup, Color: "Orange", Tags: "prod, postgres"})
 	_, _ = a.store.Save(ctx, store.Host{Label: "nas-homelab", Address: "192.168.1.9", GroupID: home.ID, Color: "Green", Tags: "nas, zfs"})
 	_, _ = a.store.Save(ctx, store.Host{Label: "sandbox-vps", Address: "203.0.113.45", Username: "ubuntu", Color: "Blue"})
@@ -113,6 +123,10 @@ func TestShots(t *testing.T) {
 	a.vaultSection = ""
 	a.inspectGroup = ""
 	a.selected = api.ID
+	a.probes = map[string]*probeState{
+		api.ID:     {done: true, ok: true, rtt: 18 * time.Millisecond},
+		bastion.ID: {done: true, ok: true, rtt: 9 * time.Millisecond},
+	}
 	tt.Frame()
 	save(t, tt.Image(), filepath.Join(dir, "zh-dark-vault.png"))
 

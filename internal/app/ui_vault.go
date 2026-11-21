@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"mygoterm/internal/sshx"
 	"mygoterm/internal/store"
 )
 
@@ -873,9 +874,17 @@ func (a *app) attachHostBehavior(c *ui.Context, row ui.Element, h store.Host) (s
 	if row.DoubleClicked() {
 		a.connect(h)
 	}
+	services := c.Services()
 	row.ContextMenu(func(menu *ui.Menu) {
 		if menu.Item(m.CommonConnect()).Chosen() {
 			a.connect(h)
+		}
+		if menu.Item(m.InspProbeBtn()).Chosen() {
+			a.probeHost(h)
+		}
+		if menu.Item(m.InspCopySSHConfig()).Chosen() {
+			services.WriteClipboard(a.formatSSHConfigBlock(h))
+			a.toast = m.InspSSHConfigCopied()
 		}
 		menu.Separator()
 		if menu.Item(m.CommonEditEllipsis()).Chosen() {
@@ -931,8 +940,17 @@ func (a *app) hostCard(c *ui.Context, h store.Host) {
 			glyph(c, "server.rack", iconServer, 17, icCol)
 		})
 		ui.Column(c).Grow(1).Gap(3).Children(func() {
+			m := a.msg(c)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, h.Title()).FontSize(13.5).FontWeight(600).Grow(1).SingleLine()
+				if pr := a.probes[h.ID]; pr != nil && pr.done {
+					if pr.ok {
+						ms := max(1, int(pr.rtt.Milliseconds()))
+						pill(c, m.InspReachableMs(ms), t.Success.Alpha(0.16), t.Success)
+					} else {
+						pill(c, m.InspUnreachable(), t.Danger.Alpha(0.14), t.Danger).Tooltip(pr.err)
+					}
+				}
 				if jumpLabel != "" {
 					ui.Text(c, jumpLabel).FontSize(11).FontWeight(500).TextColor(t.Accent).SingleLine().MaxWidth(120)
 				}
@@ -1045,10 +1063,31 @@ func (a *app) inspectorView(c *ui.Context) {
 				"xmark", iconClose, false, p.tertiary, func() { a.selected = ""; a.inspectGroup = ""; a.mobileInspector = false })
 		})
 
-		ui.Row(c).Gap(8).Children(func() {
+		services := c.Services()
+		pr := a.probes[h.ID]
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.PrimaryButton(c.Key("connect"), m.CommonConnect()).Grow(1).OnClick(func() { a.mobileInspector = false; a.connect(h) })
 			ui.Button(c.Key("edit"), m.CommonEditEllipsis()).OnClick(func() { a.mobileInspector = false; a.editHost(h) })
+			ghostIconButton(c, "probeHost", m.InspProbeBtn(), m.InspProbeTip(), "waveform.path.ecg", iconActivity,
+				pr != nil && pr.checking, ui.Transparent, func() { a.probeHost(h) })
 		})
+
+		if pr != nil {
+			ui.Row(c.Key("probeBanner")).Padding(6, 10).Gap(8).Radius(7).Background(t.Surface).Border(1, p.border).AlignItems(ui.Center).Children(func() {
+				switch {
+				case pr.checking:
+					ui.Spinner(c)
+					ui.Text(c, m.InspProbing()).FontSize(11.5).TextColor(t.TextMuted).Grow(1).SingleLine()
+				case pr.ok:
+					dot(c, 7, t.Success)
+					ms := max(1, int(pr.rtt.Milliseconds()))
+					ui.Text(c, m.InspReachableMs(ms)).Font("monospace").FontSize(11.5).FontWeight(600).TextColor(t.Success).Grow(1).SingleLine()
+				default:
+					dot(c, 7, t.Danger)
+					ui.Text(c, m.InspUnreachable()).FontSize(11.5).FontWeight(500).TextColor(t.Danger).Grow(1).SingleLine().Tooltip(pr.err)
+				}
+			})
+		}
 
 		ui.Scroll(c.Key("inspScroll")).Grow(1).Children(func() {
 			ui.Column(c).Gap(12).Children(func() {
@@ -1064,12 +1103,29 @@ func (a *app) inspectorView(c *ui.Context) {
 						ui.Divider(c)
 						a.propRow(c, m.InspTags(), h.Tags, "", false, t.TextMuted)
 					}
+					if h.StartupCommand != "" {
+						ui.Divider(c)
+						a.propRow(c, m.InspStartupCmd(), h.StartupCommand, "", true, t.Text)
+					}
+					if envMap := sshx.ParseEnv(h.Env); len(envMap) > 0 {
+						ui.Divider(c)
+						a.propRow(c, m.InspEnvVars(), m.InspEnvCount(len(envMap)), "", false, t.TextMuted)
+					}
 					if h.ConnectionCount > 0 {
 						ui.Divider(c)
 						stats := m.InspSessionsAt(int(h.ConnectionCount), time.UnixMilli(h.LastConnected).Local().Format("2006-01-02 15:04"))
 						a.propRow(c, m.InspActivity(), stats, "", false, t.TextMuted)
 					}
 				})
+
+				if h.Notes != "" {
+					ui.Column(c.Key("inspNotes")).Gap(6).Children(func() {
+						sectionCaption(c, m.InspNotesUpper()).Padding(0, 2)
+						ui.Column(c).Radius(9).Background(t.Surface).Border(1, p.border).Padding(9, 11).Children(func() {
+							ui.Text(c, h.Notes).FontSize(12).TextColor(t.Text).Selectable()
+						})
+					})
+				}
 
 				if rules := a.hostForwards[h.ID]; len(rules) > 0 {
 					ui.Column(c).Gap(6).Children(func() {
@@ -1089,9 +1145,16 @@ func (a *app) inspectorView(c *ui.Context) {
 		})
 
 		ui.Divider(c)
-		ui.Row(c).Gap(6).Justify(ui.SpaceBetween).Children(func() {
-			ui.Button(c.Key("dupInsp"), m.CommonDuplicateEllipsis()).OnClick(func() {
-				a.duplicating = duplicateDialog{open: true, sourceID: h.ID, name: m.DupDefaultName(h.Title())}
+		ui.Row(c).Gap(6).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Button(c.Key("dupInsp"), m.CommonDuplicateEllipsis()).OnClick(func() {
+					a.duplicating = duplicateDialog{open: true, sourceID: h.ID, name: m.DupDefaultName(h.Title())}
+				})
+				ghostIconButton(c, "copySSHConfig", m.InspCopySSHConfig(), m.InspCopySSHConfig(),
+					"doc.on.doc", iconCopy, false, t.TextMuted, func() {
+						services.WriteClipboard(a.formatSSHConfigBlock(h))
+						a.toast = m.InspSSHConfigCopied()
+					})
 			})
 			del := ui.ButtonBase(c.Key("delete")).Label(m.CommonDeleteEllipsis()).Padding(5, 10).Radius(6)
 			if del.Hovered() {

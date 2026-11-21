@@ -219,7 +219,14 @@ func (s *Store) migrate(ctx context.Context) error {
 		return err
 	}
 	for column, definition := range map[string]string{
-		"credential_id": "TEXT NOT NULL DEFAULT ''", "tags": "TEXT NOT NULL DEFAULT ''", "color": "TEXT NOT NULL DEFAULT ''", "proxy_url": "TEXT NOT NULL DEFAULT ''", "sort_order": "INTEGER NOT NULL DEFAULT 0",
+		"credential_id":   "TEXT NOT NULL DEFAULT ''",
+		"tags":            "TEXT NOT NULL DEFAULT ''",
+		"color":           "TEXT NOT NULL DEFAULT ''",
+		"proxy_url":       "TEXT NOT NULL DEFAULT ''",
+		"sort_order":      "INTEGER NOT NULL DEFAULT 0",
+		"notes":           "TEXT NOT NULL DEFAULT ''",
+		"startup_command": "TEXT NOT NULL DEFAULT ''",
+		"env":             "TEXT NOT NULL DEFAULT ''",
 	} {
 		if slices.ContainsFunc(rows.Values, func(row []any) bool { return str(row[1]) == column }) {
 			continue

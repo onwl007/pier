@@ -408,9 +408,9 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 			}
 			add(`DELETE FROM retired_secrets WHERE ref=?`, ref)
 		}
-		record(`INSERT INTO hosts(id,label,address,port,username,auth_type,key_path,jump_id,group_id,credential_id,created_at,updated_at,tags,color,sort_order,proxy_url)
-   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,address=excluded.address,port=excluded.port,username=excluded.username,auth_type=excluded.auth_type,key_path=excluded.key_path,jump_id=excluded.jump_id,group_id=excluded.group_id,credential_id=excluded.credential_id,tags=excluded.tags,color=excluded.color,sort_order=excluded.sort_order,proxy_url=excluded.proxy_url,created_at=excluded.created_at,updated_at=excluded.updated_at,deleted=0 WHERE hosts.deleted=1`,
-			h.ID, h.Label, h.Address, h.Port, h.Username, string(h.Auth), h.KeyPath, h.JumpID, h.GroupID, h.CredentialID, h.CreatedAt, h.UpdatedAt, h.Tags, h.Color, h.SortOrder, h.ProxyURL)
+		record(`INSERT INTO hosts(id,label,address,port,username,auth_type,key_path,jump_id,group_id,credential_id,created_at,updated_at,tags,color,sort_order,proxy_url,notes,startup_command,env)
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,address=excluded.address,port=excluded.port,username=excluded.username,auth_type=excluded.auth_type,key_path=excluded.key_path,jump_id=excluded.jump_id,group_id=excluded.group_id,credential_id=excluded.credential_id,tags=excluded.tags,color=excluded.color,sort_order=excluded.sort_order,proxy_url=excluded.proxy_url,notes=excluded.notes,startup_command=excluded.startup_command,env=excluded.env,created_at=excluded.created_at,updated_at=excluded.updated_at,deleted=0 WHERE hosts.deleted=1`,
+			h.ID, h.Label, h.Address, h.Port, h.Username, string(h.Auth), h.KeyPath, h.JumpID, h.GroupID, h.CredentialID, h.CreatedAt, h.UpdatedAt, h.Tags, h.Color, h.SortOrder, h.ProxyURL, h.Notes, h.StartupCommand, h.Env)
 		if h.ConnectionCount > 0 {
 			add(`INSERT OR REPLACE INTO connection_stats(host_id,last_connected,connection_count) VALUES(?,?,?)`, h.ID, h.LastConnected, h.ConnectionCount)
 		}

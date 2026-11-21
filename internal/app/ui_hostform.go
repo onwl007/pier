@@ -38,11 +38,14 @@ type hostForm struct {
 	secret     string
 	oldSecret  string
 	keyPath    string
-	group      string
-	jump       string // the jump host's option, noJump for none
-	err        string
-	connect    bool // connect once saved
-	retry      *tab
+	group          string
+	jump           string // the jump host's option, noJump for none
+	startupCommand string
+	env            string
+	notes          string
+	err            string
+	connect        bool // connect once saved
+	retry          *tab
 }
 
 var markerColors = map[string]ui.Color{
@@ -106,10 +109,13 @@ func (a *app) editHost(h store.Host) {
 		color:      colorLabel(m, cmp.Or(h.Color, "None")),
 		address:    h.Address,
 		port:       strconv.Itoa(h.Port),
-		username:   h.Username,
-		keyPath:    h.KeyPath,
-		jump:       m.HostFormNoJump(),
-		group:      a.groupLabel(h.GroupID),
+		username:       h.Username,
+		keyPath:        h.KeyPath,
+		jump:           m.HostFormNoJump(),
+		group:          a.groupLabel(h.GroupID),
+		startupCommand: h.StartupCommand,
+		env:            h.Env,
+		notes:          h.Notes,
 	}
 	if len(a.groups) > 0 {
 		f.jump = m.GroupsInheritJump()
@@ -169,6 +175,9 @@ func (a *app) saveHost() bool {
 	h.Label = strings.TrimSpace(f.label)
 	h.Address = strings.TrimSpace(f.address)
 	h.Username = strings.TrimSpace(f.username)
+	h.StartupCommand = strings.TrimSpace(f.startupCommand)
+	h.Env = strings.TrimSpace(f.env)
+	h.Notes = strings.TrimSpace(f.notes)
 	if u, rest, ok := strings.Cut(h.Address, "@"); ok && h.Username == "" {
 		h.Username, h.Address = u, rest
 	}
@@ -358,6 +367,19 @@ func (a *app) hostFormView(c *ui.Context) {
 							}).Description(m.HostFormJumpDesc())
 							ui.Field(c, m.HostFormFirstHopProxy(), func() {
 								ui.TextInput(c.Key("proxy"), &f.proxyURL).Label(m.HostFormProxyURL()).Placeholder(m.HostFormProxyPlaceholder())
+							})
+						})
+					})
+					insetCard(c, m.HostFormSecExtras(), func() {
+						ui.Form(c, func() {
+							ui.Field(c, m.HostFormStartupCmd(), func() {
+								ui.TextInput(c.Key("startupCmd"), &f.startupCommand).Label(m.HostFormStartupCmd()).Placeholder(m.HostFormStartupPlaceholder())
+							})
+							ui.Field(c, m.HostFormEnv(), func() {
+								ui.TextArea(c.Key("hostEnv"), &f.env).Label(m.HostFormEnv()).Placeholder(m.HostFormEnvPlaceholder()).Lines(2, 4)
+							})
+							ui.Field(c, m.HostFormNotes(), func() {
+								ui.TextArea(c.Key("hostNotes"), &f.notes).Label(m.HostFormNotes()).Placeholder(m.HostFormNotesPlaceholder()).Lines(2, 5)
 							})
 						})
 					})

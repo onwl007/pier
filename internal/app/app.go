@@ -141,6 +141,10 @@ type app struct {
 	extraCtrl         bool
 	extraAlt          bool
 	extraKeysSendFn   func(tb *tab, data []byte)
+
+	// Host TCP latency diagnostics.
+	probes  map[string]*probeState
+	probeFn func(ctx context.Context, address string, port int, proxyURL string) (time.Duration, error)
 }
 
 // post runs fn on the main thread and redraws the window.

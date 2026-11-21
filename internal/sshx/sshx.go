@@ -52,6 +52,8 @@ type Target struct {
 	// OnHop reports the zero-based route position and SSH endpoint before
 	// dialing each jump and finally the destination.
 	OnHop func(index int, endpoint string)
+	// Env sets optional environment variables on the SSH shell session (best effort).
+	Env map[string]string
 }
 
 // Name is how errors call the target: user@address:port.
@@ -118,7 +120,7 @@ func Connect(ctx context.Context, t Target, cols, rows int) (*Session, error) {
 		}
 		return nil, err
 	}
-	s, err := startShell(client, jumps, cols, rows)
+	s, err := startShell(client, jumps, cols, rows, t.Env)
 	if err != nil {
 		client.Close()
 		closeJumps()
@@ -167,7 +169,7 @@ func dialClient(ctx context.Context, via *ssh.Client, t Target) (*ssh.Client, er
 	return ssh.NewClient(c, chans, reqs), nil
 }
 
-func startShell(client *ssh.Client, jumps []*ssh.Client, cols, rows int) (*Session, error) {
+func startShell(client *ssh.Client, jumps []*ssh.Client, cols, rows int, env map[string]string) (*Session, error) {
 	sess, err := client.NewSession()
 	if err != nil {
 		return nil, err
@@ -188,8 +190,11 @@ func startShell(client *ssh.Client, jumps []*ssh.Client, cols, rows int) (*Sessi
 		sess.Close()
 		return nil, err
 	}
-	// Servers that accept them see the terminal's colors.
-	sess.Setenv("COLORTERM", "truecolor")
+	// Servers that accept them see the terminal's colors and custom host env.
+	_ = sess.Setenv("COLORTERM", "truecolor")
+	for k, v := range env {
+		_ = sess.Setenv(k, v)
+	}
 	if err := sess.Shell(); err != nil {
 		sess.Close()
 		return nil, err

@@ -1208,6 +1208,116 @@ func (msgs Messages) InspViaRoute(route string) string {
 	return Catalog.Format(msgs.locale, "inspViaRoute", map[string]any{"route": route})
 }
 
+// InspStartupCmd says "Startup"
+// in the language the app shows.
+func InspStartupCmd() string { return In(i18n.Locale()).InspStartupCmd() }
+
+// InspStartupCmd says "Startup"
+// in the language of msgs.
+func (msgs Messages) InspStartupCmd() string {
+	return Catalog.Format(msgs.locale, "inspStartupCmd", nil)
+}
+
+// InspEnvVars says "Environment"
+// in the language the app shows.
+func InspEnvVars() string { return In(i18n.Locale()).InspEnvVars() }
+
+// InspEnvVars says "Environment"
+// in the language of msgs.
+func (msgs Messages) InspEnvVars() string {
+	return Catalog.Format(msgs.locale, "inspEnvVars", nil)
+}
+
+// InspEnvCount says "{count} {count, plural, one {variable} other {variables}}"
+// in the language the app shows.
+func InspEnvCount(count int) string { return In(i18n.Locale()).InspEnvCount(count) }
+
+// InspEnvCount says "{count} {count, plural, one {variable} other {variables}}"
+// in the language of msgs.
+func (msgs Messages) InspEnvCount(count int) string {
+	return Catalog.Format(msgs.locale, "inspEnvCount", map[string]any{"count": count})
+}
+
+// InspNotesUpper says "NOTES"
+// in the language the app shows.
+func InspNotesUpper() string { return In(i18n.Locale()).InspNotesUpper() }
+
+// InspNotesUpper says "NOTES"
+// in the language of msgs.
+func (msgs Messages) InspNotesUpper() string {
+	return Catalog.Format(msgs.locale, "inspNotesUpper", nil)
+}
+
+// InspProbeBtn says "Ping"
+// in the language the app shows.
+func InspProbeBtn() string { return In(i18n.Locale()).InspProbeBtn() }
+
+// InspProbeBtn says "Ping"
+// in the language of msgs.
+func (msgs Messages) InspProbeBtn() string {
+	return Catalog.Format(msgs.locale, "inspProbeBtn", nil)
+}
+
+// InspProbeTip says "Test TCP reachability & latency"
+// in the language the app shows.
+func InspProbeTip() string { return In(i18n.Locale()).InspProbeTip() }
+
+// InspProbeTip says "Test TCP reachability & latency"
+// in the language of msgs.
+func (msgs Messages) InspProbeTip() string {
+	return Catalog.Format(msgs.locale, "inspProbeTip", nil)
+}
+
+// InspProbing says "Probing…"
+// in the language the app shows.
+func InspProbing() string { return In(i18n.Locale()).InspProbing() }
+
+// InspProbing says "Probing…"
+// in the language of msgs.
+func (msgs Messages) InspProbing() string {
+	return Catalog.Format(msgs.locale, "inspProbing", nil)
+}
+
+// InspReachableMs says "{ms} ms"
+// in the language the app shows.
+func InspReachableMs(ms int) string { return In(i18n.Locale()).InspReachableMs(ms) }
+
+// InspReachableMs says "{ms} ms"
+// in the language of msgs.
+func (msgs Messages) InspReachableMs(ms int) string {
+	return Catalog.Format(msgs.locale, "inspReachableMs", map[string]any{"ms": ms})
+}
+
+// InspUnreachable says "Unreachable"
+// in the language the app shows.
+func InspUnreachable() string { return In(i18n.Locale()).InspUnreachable() }
+
+// InspUnreachable says "Unreachable"
+// in the language of msgs.
+func (msgs Messages) InspUnreachable() string {
+	return Catalog.Format(msgs.locale, "inspUnreachable", nil)
+}
+
+// InspCopySSHConfig says "Copy SSH config"
+// in the language the app shows.
+func InspCopySSHConfig() string { return In(i18n.Locale()).InspCopySSHConfig() }
+
+// InspCopySSHConfig says "Copy SSH config"
+// in the language of msgs.
+func (msgs Messages) InspCopySSHConfig() string {
+	return Catalog.Format(msgs.locale, "inspCopySSHConfig", nil)
+}
+
+// InspSSHConfigCopied says "SSH config snippet copied."
+// in the language the app shows.
+func InspSSHConfigCopied() string { return In(i18n.Locale()).InspSSHConfigCopied() }
+
+// InspSSHConfigCopied says "SSH config snippet copied."
+// in the language of msgs.
+func (msgs Messages) InspSSHConfigCopied() string {
+	return Catalog.Format(msgs.locale, "inspSSHConfigCopied", nil)
+}
+
 // HostFormNewTitle says "New Host"
 // in the language the app shows.
 func HostFormNewTitle() string { return In(i18n.Locale()).HostFormNewTitle() }
@@ -1266,6 +1376,76 @@ func HostFormSecRouting() string { return In(i18n.Locale()).HostFormSecRouting()
 // in the language of msgs.
 func (msgs Messages) HostFormSecRouting() string {
 	return Catalog.Format(msgs.locale, "hostFormSecRouting", nil)
+}
+
+// HostFormSecExtras says "AUTOMATION & NOTES"
+// in the language the app shows.
+func HostFormSecExtras() string { return In(i18n.Locale()).HostFormSecExtras() }
+
+// HostFormSecExtras says "AUTOMATION & NOTES"
+// in the language of msgs.
+func (msgs Messages) HostFormSecExtras() string {
+	return Catalog.Format(msgs.locale, "hostFormSecExtras", nil)
+}
+
+// HostFormStartupCmd says "Startup command"
+// in the language the app shows.
+func HostFormStartupCmd() string { return In(i18n.Locale()).HostFormStartupCmd() }
+
+// HostFormStartupCmd says "Startup command"
+// in the language of msgs.
+func (msgs Messages) HostFormStartupCmd() string {
+	return Catalog.Format(msgs.locale, "hostFormStartupCmd", nil)
+}
+
+// HostFormStartupPlaceholder says "cd /srv/app && tmux attach || tmux"
+// in the language the app shows.
+func HostFormStartupPlaceholder() string { return In(i18n.Locale()).HostFormStartupPlaceholder() }
+
+// HostFormStartupPlaceholder says "cd /srv/app && tmux attach || tmux"
+// in the language of msgs.
+func (msgs Messages) HostFormStartupPlaceholder() string {
+	return Catalog.Format(msgs.locale, "hostFormStartupPlaceholder", nil)
+}
+
+// HostFormEnv says "Environment"
+// in the language the app shows.
+func HostFormEnv() string { return In(i18n.Locale()).HostFormEnv() }
+
+// HostFormEnv says "Environment"
+// in the language of msgs.
+func (msgs Messages) HostFormEnv() string {
+	return Catalog.Format(msgs.locale, "hostFormEnv", nil)
+}
+
+// HostFormEnvPlaceholder says "KEY=VALUE (one per line)"
+// in the language the app shows.
+func HostFormEnvPlaceholder() string { return In(i18n.Locale()).HostFormEnvPlaceholder() }
+
+// HostFormEnvPlaceholder says "KEY=VALUE (one per line)"
+// in the language of msgs.
+func (msgs Messages) HostFormEnvPlaceholder() string {
+	return Catalog.Format(msgs.locale, "hostFormEnvPlaceholder", nil)
+}
+
+// HostFormNotes says "Notes"
+// in the language the app shows.
+func HostFormNotes() string { return In(i18n.Locale()).HostFormNotes() }
+
+// HostFormNotes says "Notes"
+// in the language of msgs.
+func (msgs Messages) HostFormNotes() string {
+	return Catalog.Format(msgs.locale, "hostFormNotes", nil)
+}
+
+// HostFormNotesPlaceholder says "Runbook, server purpose, or reminders"
+// in the language the app shows.
+func HostFormNotesPlaceholder() string { return In(i18n.Locale()).HostFormNotesPlaceholder() }
+
+// HostFormNotesPlaceholder says "Runbook, server purpose, or reminders"
+// in the language of msgs.
+func (msgs Messages) HostFormNotesPlaceholder() string {
+	return Catalog.Format(msgs.locale, "hostFormNotesPlaceholder", nil)
 }
 
 // HostFormLabel says "Label"

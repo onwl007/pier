@@ -180,7 +180,7 @@ func (t *tab) answerHostKey(trust bool) {
 
 // target is how to connect to h, with its stored password or passphrase.
 func (a *app) target(h store.Host) sshx.Target {
-	t := sshx.Target{ProxyURL: h.ProxyURL, Address: h.Address, Port: h.Port, Username: h.Username}
+	t := sshx.Target{ProxyURL: h.ProxyURL, Address: h.Address, Port: h.Port, Username: h.Username, Env: sshx.ParseEnv(h.Env)}
 	if h.Auth == store.AuthAgent {
 		t.RequireAgent = true
 		return t
@@ -296,6 +296,10 @@ func (a *app) attach(t *tab, sess *sshx.Session) {
 	t.term, t.sess, t.state = term, sess, tabConnected
 	if sess != nil {
 		a.loadForwards(t)
+		if cmd := strings.TrimSpace(t.host.StartupCommand); cmd != "" {
+			normalized := strings.ReplaceAll(cmd, "\r\n", "\n")
+			term.Send([]byte(strings.TrimRight(normalized, "\r\n") + "\r"))
+		}
 	}
 	if sess != nil && t.host.ID != "" && a.store != nil {
 		if err := a.store.RecordConnection(context.Background(), t.host.ID); err != nil {
