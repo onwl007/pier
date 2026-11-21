@@ -190,7 +190,7 @@ func (a *app) tabBar(c *ui.Context) {
 			if tb.state == tabConnected {
 				toolbarChip(c, "tabSnippets", m.SidebarSnippets(), m.SidebarSnippets(), m.TabSnippetsTip(),
 					"chevron.left.forwardslash.chevron.right", iconCode, false, t.TextMuted, a.openSnippets)
-				if tb.sess != nil {
+				if a.canSFTP(tb) {
 					if tb.files != nil && tb.files.visible {
 						toolbarChip(c, "tabTerm", m.TabTerminal(), m.TabTerminal(), m.TabTerminalTip(),
 							"terminal", iconTerminal, true, t.Accent, func() { tb.files.visible = false })
@@ -198,6 +198,8 @@ func (a *app) tabBar(c *ui.Context) {
 						toolbarChip(c, "tabSFTP", m.TabSFTP(), m.TabSFTP(), m.TabSFTPTip(),
 							"folder", iconFolder, false, t.TextMuted, a.openFiles)
 					}
+				}
+				if tb.sess != nil {
 					activeCount := a.tabActiveForwardCount(tb)
 					fwdCaption := m.TabForwards()
 					fwdTint := t.TextMuted

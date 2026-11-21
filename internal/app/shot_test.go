@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/pkg/sftp"
 
 	"mygoterm/internal/store"
 )
@@ -129,6 +132,60 @@ func TestShots(t *testing.T) {
 	tt.Frame()
 	save(t, tt.Image(), filepath.Join(dir, "zh-dark-form.png"))
 	a.form.open = false
+
+	// Enhanced SFTP dual-pane screenshots (Chinese & English dark mode + Chmod modal)
+	now := time.Now()
+	sftpTab := &tab{
+		id:    99,
+		host:  api,
+		state: tabConnected,
+		files: &fileBrowser{
+			visible: true,
+			status:  "已完成 3 个文件的传输。",
+			local: filePane{
+				dir:      "/Users/alex/deploy",
+				input:    "/Users/alex/deploy",
+				selected: "docker-compose.yml",
+				entries: []fileEntry{
+					{name: "scripts", dir: true, mode: 0o755, modTime: now.Add(-2 * time.Hour)},
+					{name: ".env.prod", size: 642, mode: 0o600, modTime: now.Add(-15 * time.Minute)},
+					{name: "docker-compose.yml", size: 3840, mode: 0o644, modTime: now.Add(-30 * time.Minute)},
+					{name: "nginx.conf", size: 1920, mode: 0o644, modTime: now.Add(-24 * time.Hour)},
+					{name: "release-v2.4.tar.gz", size: 18_432_000, mode: 0o644, modTime: now.Add(-48 * time.Hour)},
+				},
+			},
+			remote: filePane{
+				dir:      "/srv/app/production",
+				input:    "/srv/app/production",
+				selected: "nginx.conf",
+				entries: []fileEntry{
+					{name: "backups", dir: true, mode: 0o750, modTime: now.Add(-5 * time.Hour)},
+					{name: "certs", dir: true, mode: 0o700, modTime: now.Add(-72 * time.Hour)},
+					{name: "current", symlink: true, size: 24, mode: 0o777, modTime: now.Add(-1 * time.Hour)},
+					{name: "docker-compose.yml", size: 3840, mode: 0o644, modTime: now.Add(-10 * time.Minute)},
+					{name: "nginx.conf", size: 2048, mode: 0o644, modTime: now.Add(-20 * time.Minute)},
+					{name: "start.sh", size: 812, mode: 0o755, modTime: now.Add(-3 * time.Hour)},
+				},
+			},
+		},
+	}
+	a.tabs = append(a.tabs, sftpTab)
+	a.active = len(a.tabs) - 1
+	a.sidebarHidden = true
+	a.sftpRunFn = func(context.Context, func(*sftp.Client) error) error { return nil }
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "zh-dark-sftp.png"))
+
+	a.openChmodDialog(sftpTab, true, sftpTab.files.remote.entries[5])
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "zh-dark-sftp-chmod.png"))
+	sftpTab.files.dialog = nil
+
+	tt.SetLocale("en")
+	a.locale = "en"
+	sftpTab.files.status = "Transferred 3 files."
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "dark-sftp.png"))
 }
 
 func save(t *testing.T, img *image.RGBA, path string) {

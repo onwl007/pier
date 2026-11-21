@@ -4010,6 +4010,648 @@ func (msgs Messages) SftpErrChangedRemote() string {
 	return Catalog.Format(msgs.locale, "sftpErrChangedRemote", nil)
 }
 
+// SftpFilterPlaceholder says "Filter files…"
+// in the language the app shows.
+func SftpFilterPlaceholder() string { return In(i18n.Locale()).SftpFilterPlaceholder() }
+
+// SftpFilterPlaceholder says "Filter files…"
+// in the language of msgs.
+func (msgs Messages) SftpFilterPlaceholder() string {
+	return Catalog.Format(msgs.locale, "sftpFilterPlaceholder", nil)
+}
+
+// SftpShowHiddenTip says "Show hidden files"
+// in the language the app shows.
+func SftpShowHiddenTip() string { return In(i18n.Locale()).SftpShowHiddenTip() }
+
+// SftpShowHiddenTip says "Show hidden files"
+// in the language of msgs.
+func (msgs Messages) SftpShowHiddenTip() string {
+	return Catalog.Format(msgs.locale, "sftpShowHiddenTip", nil)
+}
+
+// SftpHideHiddenTip says "Hide hidden files"
+// in the language the app shows.
+func SftpHideHiddenTip() string { return In(i18n.Locale()).SftpHideHiddenTip() }
+
+// SftpHideHiddenTip says "Hide hidden files"
+// in the language of msgs.
+func (msgs Messages) SftpHideHiddenTip() string {
+	return Catalog.Format(msgs.locale, "sftpHideHiddenTip", nil)
+}
+
+// SftpSortName says "Name"
+// in the language the app shows.
+func SftpSortName() string { return In(i18n.Locale()).SftpSortName() }
+
+// SftpSortName says "Name"
+// in the language of msgs.
+func (msgs Messages) SftpSortName() string {
+	return Catalog.Format(msgs.locale, "sftpSortName", nil)
+}
+
+// SftpSortSize says "Size"
+// in the language the app shows.
+func SftpSortSize() string { return In(i18n.Locale()).SftpSortSize() }
+
+// SftpSortSize says "Size"
+// in the language of msgs.
+func (msgs Messages) SftpSortSize() string {
+	return Catalog.Format(msgs.locale, "sftpSortSize", nil)
+}
+
+// SftpSortModified says "Modified"
+// in the language the app shows.
+func SftpSortModified() string { return In(i18n.Locale()).SftpSortModified() }
+
+// SftpSortModified says "Modified"
+// in the language of msgs.
+func (msgs Messages) SftpSortModified() string {
+	return Catalog.Format(msgs.locale, "sftpSortModified", nil)
+}
+
+// SftpSortTip says "Sort by {field}"
+// in the language the app shows.
+func SftpSortTip(field string) string { return In(i18n.Locale()).SftpSortTip(field) }
+
+// SftpSortTip says "Sort by {field}"
+// in the language of msgs.
+func (msgs Messages) SftpSortTip(field string) string {
+	return Catalog.Format(msgs.locale, "sftpSortTip", map[string]any{"field": field})
+}
+
+// SftpSelectMode says "Select"
+// in the language the app shows.
+func SftpSelectMode() string { return In(i18n.Locale()).SftpSelectMode() }
+
+// SftpSelectMode says "Select"
+// in the language of msgs.
+func (msgs Messages) SftpSelectMode() string {
+	return Catalog.Format(msgs.locale, "sftpSelectMode", nil)
+}
+
+// SftpSelectedCount says "{count} selected"
+// in the language the app shows.
+func SftpSelectedCount(count int) string { return In(i18n.Locale()).SftpSelectedCount(count) }
+
+// SftpSelectedCount says "{count} selected"
+// in the language of msgs.
+func (msgs Messages) SftpSelectedCount(count int) string {
+	return Catalog.Format(msgs.locale, "sftpSelectedCount", map[string]any{"count": count})
+}
+
+// SftpEmptyDir says "Empty folder."
+// in the language the app shows.
+func SftpEmptyDir() string { return In(i18n.Locale()).SftpEmptyDir() }
+
+// SftpEmptyDir says "Empty folder."
+// in the language of msgs.
+func (msgs Messages) SftpEmptyDir() string {
+	return Catalog.Format(msgs.locale, "sftpEmptyDir", nil)
+}
+
+// SftpNoFilterMatch says "No files match your filter."
+// in the language the app shows.
+func SftpNoFilterMatch() string { return In(i18n.Locale()).SftpNoFilterMatch() }
+
+// SftpNoFilterMatch says "No files match your filter."
+// in the language of msgs.
+func (msgs Messages) SftpNoFilterMatch() string {
+	return Catalog.Format(msgs.locale, "sftpNoFilterMatch", nil)
+}
+
+// SftpColName says "NAME"
+// in the language the app shows.
+func SftpColName() string { return In(i18n.Locale()).SftpColName() }
+
+// SftpColName says "NAME"
+// in the language of msgs.
+func (msgs Messages) SftpColName() string {
+	return Catalog.Format(msgs.locale, "sftpColName", nil)
+}
+
+// SftpColSize says "SIZE"
+// in the language the app shows.
+func SftpColSize() string { return In(i18n.Locale()).SftpColSize() }
+
+// SftpColSize says "SIZE"
+// in the language of msgs.
+func (msgs Messages) SftpColSize() string {
+	return Catalog.Format(msgs.locale, "sftpColSize", nil)
+}
+
+// SftpColPerms says "PERMS"
+// in the language the app shows.
+func SftpColPerms() string { return In(i18n.Locale()).SftpColPerms() }
+
+// SftpColPerms says "PERMS"
+// in the language of msgs.
+func (msgs Messages) SftpColPerms() string {
+	return Catalog.Format(msgs.locale, "sftpColPerms", nil)
+}
+
+// SftpColModified says "MODIFIED"
+// in the language the app shows.
+func SftpColModified() string { return In(i18n.Locale()).SftpColModified() }
+
+// SftpColModified says "MODIFIED"
+// in the language of msgs.
+func (msgs Messages) SftpColModified() string {
+	return Catalog.Format(msgs.locale, "sftpColModified", nil)
+}
+
+// SftpNewFolder says "New folder"
+// in the language the app shows.
+func SftpNewFolder() string { return In(i18n.Locale()).SftpNewFolder() }
+
+// SftpNewFolder says "New folder"
+// in the language of msgs.
+func (msgs Messages) SftpNewFolder() string {
+	return Catalog.Format(msgs.locale, "sftpNewFolder", nil)
+}
+
+// SftpNewFile says "New file"
+// in the language the app shows.
+func SftpNewFile() string { return In(i18n.Locale()).SftpNewFile() }
+
+// SftpNewFile says "New file"
+// in the language of msgs.
+func (msgs Messages) SftpNewFile() string {
+	return Catalog.Format(msgs.locale, "sftpNewFile", nil)
+}
+
+// SftpRename says "Rename"
+// in the language the app shows.
+func SftpRename() string { return In(i18n.Locale()).SftpRename() }
+
+// SftpRename says "Rename"
+// in the language of msgs.
+func (msgs Messages) SftpRename() string {
+	return Catalog.Format(msgs.locale, "sftpRename", nil)
+}
+
+// SftpRenameEllipsis says "Rename…"
+// in the language the app shows.
+func SftpRenameEllipsis() string { return In(i18n.Locale()).SftpRenameEllipsis() }
+
+// SftpRenameEllipsis says "Rename…"
+// in the language of msgs.
+func (msgs Messages) SftpRenameEllipsis() string {
+	return Catalog.Format(msgs.locale, "sftpRenameEllipsis", nil)
+}
+
+// SftpPermissions says "Permissions"
+// in the language the app shows.
+func SftpPermissions() string { return In(i18n.Locale()).SftpPermissions() }
+
+// SftpPermissions says "Permissions"
+// in the language of msgs.
+func (msgs Messages) SftpPermissions() string {
+	return Catalog.Format(msgs.locale, "sftpPermissions", nil)
+}
+
+// SftpPermissionsEllipsis says "Permissions…"
+// in the language the app shows.
+func SftpPermissionsEllipsis() string { return In(i18n.Locale()).SftpPermissionsEllipsis() }
+
+// SftpPermissionsEllipsis says "Permissions…"
+// in the language of msgs.
+func (msgs Messages) SftpPermissionsEllipsis() string {
+	return Catalog.Format(msgs.locale, "sftpPermissionsEllipsis", nil)
+}
+
+// SftpCopyPath says "Copy path"
+// in the language the app shows.
+func SftpCopyPath() string { return In(i18n.Locale()).SftpCopyPath() }
+
+// SftpCopyPath says "Copy path"
+// in the language of msgs.
+func (msgs Messages) SftpCopyPath() string {
+	return Catalog.Format(msgs.locale, "sftpCopyPath", nil)
+}
+
+// SftpPathCopied says "Path copied."
+// in the language the app shows.
+func SftpPathCopied() string { return In(i18n.Locale()).SftpPathCopied() }
+
+// SftpPathCopied says "Path copied."
+// in the language of msgs.
+func (msgs Messages) SftpPathCopied() string {
+	return Catalog.Format(msgs.locale, "sftpPathCopied", nil)
+}
+
+// SftpOpenFolder says "Open folder"
+// in the language the app shows.
+func SftpOpenFolder() string { return In(i18n.Locale()).SftpOpenFolder() }
+
+// SftpOpenFolder says "Open folder"
+// in the language of msgs.
+func (msgs Messages) SftpOpenFolder() string {
+	return Catalog.Format(msgs.locale, "sftpOpenFolder", nil)
+}
+
+// SftpNewFolderTitle says "New {side} folder"
+// in the language the app shows.
+func SftpNewFolderTitle(side string) string { return In(i18n.Locale()).SftpNewFolderTitle(side) }
+
+// SftpNewFolderTitle says "New {side} folder"
+// in the language of msgs.
+func (msgs Messages) SftpNewFolderTitle(side string) string {
+	return Catalog.Format(msgs.locale, "sftpNewFolderTitle", map[string]any{"side": side})
+}
+
+// SftpNewFolderSub says "Create a folder in {dir}"
+// in the language the app shows.
+func SftpNewFolderSub(dir string) string { return In(i18n.Locale()).SftpNewFolderSub(dir) }
+
+// SftpNewFolderSub says "Create a folder in {dir}"
+// in the language of msgs.
+func (msgs Messages) SftpNewFolderSub(dir string) string {
+	return Catalog.Format(msgs.locale, "sftpNewFolderSub", map[string]any{"dir": dir})
+}
+
+// SftpNewFileTitle says "New {side} file"
+// in the language the app shows.
+func SftpNewFileTitle(side string) string { return In(i18n.Locale()).SftpNewFileTitle(side) }
+
+// SftpNewFileTitle says "New {side} file"
+// in the language of msgs.
+func (msgs Messages) SftpNewFileTitle(side string) string {
+	return Catalog.Format(msgs.locale, "sftpNewFileTitle", map[string]any{"side": side})
+}
+
+// SftpNewFileSub says "Create an empty file in {dir}"
+// in the language the app shows.
+func SftpNewFileSub(dir string) string { return In(i18n.Locale()).SftpNewFileSub(dir) }
+
+// SftpNewFileSub says "Create an empty file in {dir}"
+// in the language of msgs.
+func (msgs Messages) SftpNewFileSub(dir string) string {
+	return Catalog.Format(msgs.locale, "sftpNewFileSub", map[string]any{"dir": dir})
+}
+
+// SftpOpenAfterCreate says "Open in editor after creating"
+// in the language the app shows.
+func SftpOpenAfterCreate() string { return In(i18n.Locale()).SftpOpenAfterCreate() }
+
+// SftpOpenAfterCreate says "Open in editor after creating"
+// in the language of msgs.
+func (msgs Messages) SftpOpenAfterCreate() string {
+	return Catalog.Format(msgs.locale, "sftpOpenAfterCreate", nil)
+}
+
+// SftpNameLabel says "Name"
+// in the language the app shows.
+func SftpNameLabel() string { return In(i18n.Locale()).SftpNameLabel() }
+
+// SftpNameLabel says "Name"
+// in the language of msgs.
+func (msgs Messages) SftpNameLabel() string {
+	return Catalog.Format(msgs.locale, "sftpNameLabel", nil)
+}
+
+// SftpNamePlaceholder says "Folder or file name"
+// in the language the app shows.
+func SftpNamePlaceholder() string { return In(i18n.Locale()).SftpNamePlaceholder() }
+
+// SftpNamePlaceholder says "Folder or file name"
+// in the language of msgs.
+func (msgs Messages) SftpNamePlaceholder() string {
+	return Catalog.Format(msgs.locale, "sftpNamePlaceholder", nil)
+}
+
+// SftpCreateAction says "Create"
+// in the language the app shows.
+func SftpCreateAction() string { return In(i18n.Locale()).SftpCreateAction() }
+
+// SftpCreateAction says "Create"
+// in the language of msgs.
+func (msgs Messages) SftpCreateAction() string {
+	return Catalog.Format(msgs.locale, "sftpCreateAction", nil)
+}
+
+// SftpRenameTitle says "Rename {name}"
+// in the language the app shows.
+func SftpRenameTitle(name string) string { return In(i18n.Locale()).SftpRenameTitle(name) }
+
+// SftpRenameTitle says "Rename {name}"
+// in the language of msgs.
+func (msgs Messages) SftpRenameTitle(name string) string {
+	return Catalog.Format(msgs.locale, "sftpRenameTitle", map[string]any{"name": name})
+}
+
+// SftpRenameSub says "Enter a new name in {dir}"
+// in the language the app shows.
+func SftpRenameSub(dir string) string { return In(i18n.Locale()).SftpRenameSub(dir) }
+
+// SftpRenameSub says "Enter a new name in {dir}"
+// in the language of msgs.
+func (msgs Messages) SftpRenameSub(dir string) string {
+	return Catalog.Format(msgs.locale, "sftpRenameSub", map[string]any{"dir": dir})
+}
+
+// SftpRenameAction says "Rename"
+// in the language the app shows.
+func SftpRenameAction() string { return In(i18n.Locale()).SftpRenameAction() }
+
+// SftpRenameAction says "Rename"
+// in the language of msgs.
+func (msgs Messages) SftpRenameAction() string {
+	return Catalog.Format(msgs.locale, "sftpRenameAction", nil)
+}
+
+// SftpErrInvalidName says "Enter a valid file or folder name without slashes."
+// in the language the app shows.
+func SftpErrInvalidName() string { return In(i18n.Locale()).SftpErrInvalidName() }
+
+// SftpErrInvalidName says "Enter a valid file or folder name without slashes."
+// in the language of msgs.
+func (msgs Messages) SftpErrInvalidName() string {
+	return Catalog.Format(msgs.locale, "sftpErrInvalidName", nil)
+}
+
+// SftpErrAlreadyExists says "An item with this name already exists."
+// in the language the app shows.
+func SftpErrAlreadyExists() string { return In(i18n.Locale()).SftpErrAlreadyExists() }
+
+// SftpErrAlreadyExists says "An item with this name already exists."
+// in the language of msgs.
+func (msgs Messages) SftpErrAlreadyExists() string {
+	return Catalog.Format(msgs.locale, "sftpErrAlreadyExists", nil)
+}
+
+// SftpChmodTitle says "Permissions · {name}"
+// in the language the app shows.
+func SftpChmodTitle(name string) string { return In(i18n.Locale()).SftpChmodTitle(name) }
+
+// SftpChmodTitle says "Permissions · {name}"
+// in the language of msgs.
+func (msgs Messages) SftpChmodTitle(name string) string {
+	return Catalog.Format(msgs.locale, "sftpChmodTitle", map[string]any{"name": name})
+}
+
+// SftpChmodSub says "Configure POSIX read, write, and execute permissions."
+// in the language the app shows.
+func SftpChmodSub() string { return In(i18n.Locale()).SftpChmodSub() }
+
+// SftpChmodSub says "Configure POSIX read, write, and execute permissions."
+// in the language of msgs.
+func (msgs Messages) SftpChmodSub() string {
+	return Catalog.Format(msgs.locale, "sftpChmodSub", nil)
+}
+
+// SftpChmodOctal says "Octal mode"
+// in the language the app shows.
+func SftpChmodOctal() string { return In(i18n.Locale()).SftpChmodOctal() }
+
+// SftpChmodOctal says "Octal mode"
+// in the language of msgs.
+func (msgs Messages) SftpChmodOctal() string {
+	return Catalog.Format(msgs.locale, "sftpChmodOctal", nil)
+}
+
+// SftpChmodOwner says "Owner"
+// in the language the app shows.
+func SftpChmodOwner() string { return In(i18n.Locale()).SftpChmodOwner() }
+
+// SftpChmodOwner says "Owner"
+// in the language of msgs.
+func (msgs Messages) SftpChmodOwner() string {
+	return Catalog.Format(msgs.locale, "sftpChmodOwner", nil)
+}
+
+// SftpChmodGroup says "Group"
+// in the language the app shows.
+func SftpChmodGroup() string { return In(i18n.Locale()).SftpChmodGroup() }
+
+// SftpChmodGroup says "Group"
+// in the language of msgs.
+func (msgs Messages) SftpChmodGroup() string {
+	return Catalog.Format(msgs.locale, "sftpChmodGroup", nil)
+}
+
+// SftpChmodOthers says "Others"
+// in the language the app shows.
+func SftpChmodOthers() string { return In(i18n.Locale()).SftpChmodOthers() }
+
+// SftpChmodOthers says "Others"
+// in the language of msgs.
+func (msgs Messages) SftpChmodOthers() string {
+	return Catalog.Format(msgs.locale, "sftpChmodOthers", nil)
+}
+
+// SftpChmodRead says "Read"
+// in the language the app shows.
+func SftpChmodRead() string { return In(i18n.Locale()).SftpChmodRead() }
+
+// SftpChmodRead says "Read"
+// in the language of msgs.
+func (msgs Messages) SftpChmodRead() string {
+	return Catalog.Format(msgs.locale, "sftpChmodRead", nil)
+}
+
+// SftpChmodWrite says "Write"
+// in the language the app shows.
+func SftpChmodWrite() string { return In(i18n.Locale()).SftpChmodWrite() }
+
+// SftpChmodWrite says "Write"
+// in the language of msgs.
+func (msgs Messages) SftpChmodWrite() string {
+	return Catalog.Format(msgs.locale, "sftpChmodWrite", nil)
+}
+
+// SftpChmodExec says "Execute"
+// in the language the app shows.
+func SftpChmodExec() string { return In(i18n.Locale()).SftpChmodExec() }
+
+// SftpChmodExec says "Execute"
+// in the language of msgs.
+func (msgs Messages) SftpChmodExec() string {
+	return Catalog.Format(msgs.locale, "sftpChmodExec", nil)
+}
+
+// SftpChmodApply says "Apply permissions"
+// in the language the app shows.
+func SftpChmodApply() string { return In(i18n.Locale()).SftpChmodApply() }
+
+// SftpChmodApply says "Apply permissions"
+// in the language of msgs.
+func (msgs Messages) SftpChmodApply() string {
+	return Catalog.Format(msgs.locale, "sftpChmodApply", nil)
+}
+
+// SftpChmodErrOctal says "Enter a 3- or 4-digit octal mode (e.g. 0644 or 755)."
+// in the language the app shows.
+func SftpChmodErrOctal() string { return In(i18n.Locale()).SftpChmodErrOctal() }
+
+// SftpChmodErrOctal says "Enter a 3- or 4-digit octal mode (e.g. 0644 or 755)."
+// in the language of msgs.
+func (msgs Messages) SftpChmodErrOctal() string {
+	return Catalog.Format(msgs.locale, "sftpChmodErrOctal", nil)
+}
+
+// SftpDeleteTitle says "Delete “{name}”?"
+// in the language the app shows.
+func SftpDeleteTitle(name string) string { return In(i18n.Locale()).SftpDeleteTitle(name) }
+
+// SftpDeleteTitle says "Delete “{name}”?"
+// in the language of msgs.
+func (msgs Messages) SftpDeleteTitle(name string) string {
+	return Catalog.Format(msgs.locale, "sftpDeleteTitle", map[string]any{"name": name})
+}
+
+// SftpDeleteMultiTitle says "Delete {count} items?"
+// in the language the app shows.
+func SftpDeleteMultiTitle(count int) string { return In(i18n.Locale()).SftpDeleteMultiTitle(count) }
+
+// SftpDeleteMultiTitle says "Delete {count} items?"
+// in the language of msgs.
+func (msgs Messages) SftpDeleteMultiTitle(count int) string {
+	return Catalog.Format(msgs.locale, "sftpDeleteMultiTitle", map[string]any{"count": count})
+}
+
+// SftpDeleteDirWarn says "Selected folders and all their contents will be permanently deleted."
+// in the language the app shows.
+func SftpDeleteDirWarn() string { return In(i18n.Locale()).SftpDeleteDirWarn() }
+
+// SftpDeleteDirWarn says "Selected folders and all their contents will be permanently deleted."
+// in the language of msgs.
+func (msgs Messages) SftpDeleteDirWarn() string {
+	return Catalog.Format(msgs.locale, "sftpDeleteDirWarn", nil)
+}
+
+// SftpDeleteFileWarn says "This item will be permanently deleted and cannot be undone."
+// in the language the app shows.
+func SftpDeleteFileWarn() string { return In(i18n.Locale()).SftpDeleteFileWarn() }
+
+// SftpDeleteFileWarn says "This item will be permanently deleted and cannot be undone."
+// in the language of msgs.
+func (msgs Messages) SftpDeleteFileWarn() string {
+	return Catalog.Format(msgs.locale, "sftpDeleteFileWarn", nil)
+}
+
+// SftpDeleteAction says "Delete permanently"
+// in the language the app shows.
+func SftpDeleteAction() string { return In(i18n.Locale()).SftpDeleteAction() }
+
+// SftpDeleteAction says "Delete permanently"
+// in the language of msgs.
+func (msgs Messages) SftpDeleteAction() string {
+	return Catalog.Format(msgs.locale, "sftpDeleteAction", nil)
+}
+
+// SftpPlanning says "Scanning {name}…"
+// in the language the app shows.
+func SftpPlanning(name string) string { return In(i18n.Locale()).SftpPlanning(name) }
+
+// SftpPlanning says "Scanning {name}…"
+// in the language of msgs.
+func (msgs Messages) SftpPlanning(name string) string {
+	return Catalog.Format(msgs.locale, "sftpPlanning", map[string]any{"name": name})
+}
+
+// SftpReplaceAll says "Replace all"
+// in the language the app shows.
+func SftpReplaceAll() string { return In(i18n.Locale()).SftpReplaceAll() }
+
+// SftpReplaceAll says "Replace all"
+// in the language of msgs.
+func (msgs Messages) SftpReplaceAll() string {
+	return Catalog.Format(msgs.locale, "sftpReplaceAll", nil)
+}
+
+// SftpSkipAll says "Skip all"
+// in the language the app shows.
+func SftpSkipAll() string { return In(i18n.Locale()).SftpSkipAll() }
+
+// SftpSkipAll says "Skip all"
+// in the language of msgs.
+func (msgs Messages) SftpSkipAll() string {
+	return Catalog.Format(msgs.locale, "sftpSkipAll", nil)
+}
+
+// SftpQueueProgress says "[{current}/{total}] {name} · {done} / {size} ({pct}%)"
+// in the language the app shows.
+func SftpQueueProgress(current int, total int, name string, done string, size string, pct int) string {
+	return In(i18n.Locale()).SftpQueueProgress(current, total, name, done, size, pct)
+}
+
+// SftpQueueProgress says "[{current}/{total}] {name} · {done} / {size} ({pct}%)"
+// in the language of msgs.
+func (msgs Messages) SftpQueueProgress(current int, total int, name string, done string, size string, pct int) string {
+	return Catalog.Format(msgs.locale, "sftpQueueProgress", map[string]any{"current": current, "total": total, "name": name, "done": done, "size": size, "pct": pct})
+}
+
+// SftpTransferDone says "Transferred {count} {count, plural, one {file} other {files}}."
+// in the language the app shows.
+func SftpTransferDone(count int) string { return In(i18n.Locale()).SftpTransferDone(count) }
+
+// SftpTransferDone says "Transferred {count} {count, plural, one {file} other {files}}."
+// in the language of msgs.
+func (msgs Messages) SftpTransferDone(count int) string {
+	return Catalog.Format(msgs.locale, "sftpTransferDone", map[string]any{"count": count})
+}
+
+// SftpCreating says "Creating {name}…"
+// in the language the app shows.
+func SftpCreating(name string) string { return In(i18n.Locale()).SftpCreating(name) }
+
+// SftpCreating says "Creating {name}…"
+// in the language of msgs.
+func (msgs Messages) SftpCreating(name string) string {
+	return Catalog.Format(msgs.locale, "sftpCreating", map[string]any{"name": name})
+}
+
+// SftpRenaming says "Renaming {name}…"
+// in the language the app shows.
+func SftpRenaming(name string) string { return In(i18n.Locale()).SftpRenaming(name) }
+
+// SftpRenaming says "Renaming {name}…"
+// in the language of msgs.
+func (msgs Messages) SftpRenaming(name string) string {
+	return Catalog.Format(msgs.locale, "sftpRenaming", map[string]any{"name": name})
+}
+
+// SftpDeleting says "Deleting {name}…"
+// in the language the app shows.
+func SftpDeleting(name string) string { return In(i18n.Locale()).SftpDeleting(name) }
+
+// SftpDeleting says "Deleting {name}…"
+// in the language of msgs.
+func (msgs Messages) SftpDeleting(name string) string {
+	return Catalog.Format(msgs.locale, "sftpDeleting", map[string]any{"name": name})
+}
+
+// SftpUpdatingPerms says "Updating permissions for {name}…"
+// in the language the app shows.
+func SftpUpdatingPerms(name string) string { return In(i18n.Locale()).SftpUpdatingPerms(name) }
+
+// SftpUpdatingPerms says "Updating permissions for {name}…"
+// in the language of msgs.
+func (msgs Messages) SftpUpdatingPerms(name string) string {
+	return Catalog.Format(msgs.locale, "sftpUpdatingPerms", map[string]any{"name": name})
+}
+
+// SftpDeletedToast says "Deleted {count} {count, plural, one {item} other {items}}."
+// in the language the app shows.
+func SftpDeletedToast(count int) string { return In(i18n.Locale()).SftpDeletedToast(count) }
+
+// SftpDeletedToast says "Deleted {count} {count, plural, one {item} other {items}}."
+// in the language of msgs.
+func (msgs Messages) SftpDeletedToast(count int) string {
+	return Catalog.Format(msgs.locale, "sftpDeletedToast", map[string]any{"count": count})
+}
+
+// SftpPermsUpdated says "Permissions updated to {mode}."
+// in the language the app shows.
+func SftpPermsUpdated(mode string) string { return In(i18n.Locale()).SftpPermsUpdated(mode) }
+
+// SftpPermsUpdated says "Permissions updated to {mode}."
+// in the language of msgs.
+func (msgs Messages) SftpPermsUpdated(mode string) string {
+	return Catalog.Format(msgs.locale, "sftpPermsUpdated", map[string]any{"mode": mode})
+}
+
 // BackupTitle says "Encrypted backup"
 // in the language the app shows.
 func BackupTitle() string { return In(i18n.Locale()).BackupTitle() }

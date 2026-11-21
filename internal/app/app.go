@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
+	"github.com/pkg/sftp"
 
 	"mygoterm/internal/sshx"
 	"mygoterm/internal/store"
@@ -121,6 +122,9 @@ type app struct {
 
 	// postFn, if set, replaces post, as in tests, which have no window.
 	postFn func(func())
+
+	// sftpRunFn, if set, overrides SSH session SFTP execution for in-memory tests.
+	sftpRunFn func(context.Context, func(*sftp.Client) error) error
 
 	// locale tracks the active UI locale from the latest frame; getLocaleFn
 	// and setLocaleFn allow tests to override mygo.App's locale hooks.
