@@ -24,20 +24,20 @@ const (
 
 // hostForm is the dialog adding or editing a host.
 type hostForm struct {
-	proxyURL   string
-	credential string
-	open       bool
-	host       store.Host // what is edited; ID "" for a new host
-	tags       string
-	color      string
-	label      string
-	address    string
-	port       string
-	username   string
-	auth       int
-	secret     string
-	oldSecret  string
-	keyPath    string
+	proxyURL       string
+	credential     string
+	open           bool
+	host           store.Host // what is edited; ID "" for a new host
+	tags           string
+	color          string
+	label          string
+	address        string
+	port           string
+	username       string
+	auth           int
+	secret         string
+	oldSecret      string
+	keyPath        string
 	group          string
 	jump           string // the jump host's option, noJump for none
 	startupCommand string
@@ -100,15 +100,15 @@ func (a *app) jumpOptions(h store.Host) (labels, ids []string) {
 func (a *app) editHost(h store.Host) {
 	m := a.msg(nil)
 	f := hostForm{
-		credential: m.CredHostLogin(),
-		open:       true,
-		host:       h,
-		proxyURL:   h.ProxyURL,
-		label:      h.Label,
-		tags:       h.Tags,
-		color:      colorLabel(m, cmp.Or(h.Color, "None")),
-		address:    h.Address,
-		port:       strconv.Itoa(h.Port),
+		credential:     m.CredHostLogin(),
+		open:           true,
+		host:           h,
+		proxyURL:       h.ProxyURL,
+		label:          h.Label,
+		tags:           h.Tags,
+		color:          colorLabel(m, cmp.Or(h.Color, "None")),
+		address:        h.Address,
+		port:           strconv.Itoa(h.Port),
 		username:       h.Username,
 		keyPath:        h.KeyPath,
 		jump:           m.HostFormNoJump(),

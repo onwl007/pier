@@ -328,7 +328,7 @@ func (a *app) sidebarGroupTree(c *ui.Context, parentID string, depth int) {
 		})
 		row.Children(func() {
 			if len(kids) > 0 {
-				chev := ui.ButtonBase(c.Key("exp-"+g.ID)).Label("Toggle " + g.Name).Size(16, 18).Center().Radius(4)
+				chev := ui.ButtonBase(c.Key("exp-"+g.ID)).Label("Toggle "+g.Name).Size(16, 18).Center().Radius(4)
 				if chev.Hovered() {
 					chev.Background(p.hover)
 				}
@@ -349,7 +349,7 @@ func (a *app) sidebarGroupTree(c *ui.Context, parentID string, depth int) {
 				ui.Box(c).Size(16, 1)
 			}
 
-			hit := ui.ButtonBase(c.Key("openGrp-"+g.ID)).Label("Group " + g.Name).Grow(1).Height(28).Gap(6).AlignItems(ui.Center).Justify(ui.Start)
+			hit := ui.ButtonBase(c.Key("openGrp-" + g.ID)).Label("Group " + g.Name).Grow(1).Height(28).Gap(6).AlignItems(ui.Center).Justify(ui.Start)
 			fg := t.Text
 			ic := t.TextMuted
 			weight := 400
@@ -665,9 +665,9 @@ func (a *app) vaultHostsBody(c *ui.Context, showInspector bool) {
 
 			for _, bk := range buckets {
 				collapsed := a.collapsedBuckets[bk.groupID]
-				ui.Column(c.Key("bucket-"+bk.groupID)).Gap(10).Children(func() {
+				ui.Column(c.Key("bucket-" + bk.groupID)).Gap(10).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-						hdr := ui.ButtonBase(c.Key("toggleBucket-"+bk.groupID)).Label("Toggle " + bk.label).Padding(2, 4).Gap(6).Radius(5).AlignItems(ui.Center).Justify(ui.Start)
+						hdr := ui.ButtonBase(c.Key("toggleBucket-"+bk.groupID)).Label("Toggle "+bk.label).Padding(2, 4).Gap(6).Radius(5).AlignItems(ui.Center).Justify(ui.Start)
 						if hdr.Hovered() {
 							hdr.Background(p.hover)
 						}
@@ -688,7 +688,7 @@ func (a *app) vaultHostsBody(c *ui.Context, showInspector bool) {
 						})
 						ui.Spacer(c)
 						if bk.groupID != "" && bk.groupID != a.vaultSection {
-							openBtn := ui.ButtonBase(c.Key("openBucket-"+bk.groupID)).Label("Open " + bk.label).Padding(2, 6).Radius(5)
+							openBtn := ui.ButtonBase(c.Key("openBucket-"+bk.groupID)).Label("Open "+bk.label).Padding(2, 6).Radius(5)
 							if openBtn.Hovered() {
 								openBtn.Background(p.hover)
 							}
@@ -755,7 +755,7 @@ func (a *app) subgroupChip(c *ui.Context, g store.Group) {
 	t := c.Theme()
 	p := palette(t)
 	m := a.msg(c)
-	chip := ui.ButtonBase(c.Key("subChip-"+g.ID)).Label("Folder " + g.Name).Height(28).Padding(0, 10).Gap(6).Radius(7).AlignItems(ui.Center).Background(p.elevated).Border(1, p.border)
+	chip := ui.ButtonBase(c.Key("subChip-"+g.ID)).Label("Folder "+g.Name).Height(28).Padding(0, 10).Gap(6).Radius(7).AlignItems(ui.Center).Background(p.elevated).Border(1, p.border)
 	if chip.Hovered() {
 		chip.Border(1, p.borderStrong)
 	}
@@ -787,7 +787,7 @@ func (a *app) recentChip(c *ui.Context, h store.Host) {
 	p := palette(t)
 	m := a.msg(c)
 	effective := a.effectiveHost(h)
-	chip := ui.ButtonBase(c.Key("recent-"+h.ID)).Label("Recent " + h.Title()).Tooltip(m.VaultRecentConnectTip(effective.Target())).Height(26).Padding(0, 9).Gap(6).Radius(13).AlignItems(ui.Center).Background(p.elevated).Border(1, p.border)
+	chip := ui.ButtonBase(c.Key("recent-"+h.ID)).Label("Recent "+h.Title()).Tooltip(m.VaultRecentConnectTip(effective.Target())).Height(26).Padding(0, 9).Gap(6).Radius(13).AlignItems(ui.Center).Background(p.elevated).Border(1, p.border)
 	if chip.Hovered() {
 		chip.Border(1, p.borderStrong)
 	}
@@ -1359,7 +1359,7 @@ func (a *app) vaultForwardsView(c *ui.Context) {
 				{"Dynamic", m.FwdDirDynamic()},
 			} {
 				sel := a.forwardFilter == fopt.id
-				chip := ui.ButtonBase(c.Key("fwdFilt-"+fopt.id)).Label("Filter " + fopt.label).Height(26).Padding(0, 10).Radius(13).Center()
+				chip := ui.ButtonBase(c.Key("fwdFilt-"+fopt.id)).Label("Filter "+fopt.label).Height(26).Padding(0, 10).Radius(13).Center()
 				fg := t.TextMuted
 				switch {
 				case sel:

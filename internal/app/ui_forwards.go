@@ -375,7 +375,9 @@ func (a *app) forwardsView(c *ui.Context) {
 						})
 						ui.Field(c, m.FwdListenAddr(), func() { ui.TextInput(c.Key("fwdListen"), &d.draft.Listen).Label(m.FwdListenAddr()) })
 						if d.draft.Direction != "Dynamic" {
-							ui.Field(c, m.FwdDestination(), func() { ui.TextInput(c.Key("fwdDest"), &d.draft.Destination).Label(m.FwdDestination()).Placeholder("127.0.0.1:5432") })
+							ui.Field(c, m.FwdDestination(), func() {
+								ui.TextInput(c.Key("fwdDest"), &d.draft.Destination).Label(m.FwdDestination()).Placeholder("127.0.0.1:5432")
+							})
 						}
 						if d.draft.HostID != "" || d.standalone {
 							ui.Checkbox(c.Key("fwdAuto"), &d.draft.AutoStart, m.FwdAutoStart())

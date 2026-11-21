@@ -26,25 +26,25 @@ const (
 
 // tab is one session: a terminal connected to a host.
 type tab struct {
-	split         *terminalSplit
-	pane          ui.Handle
-	log           *sessionLog
+	split           *terminalSplit
+	pane            ui.Handle
+	log             *sessionLog
 	files           *fileBrowser
 	rules           []store.ForwardRule
 	pendingForwards []string
 	forwards        map[string]*activeForward
-	local         bool
-	finding       bool
-	findText      string
-	findField     ui.Handle
-	terminalField ui.Handle
-	id            int
-	host          store.Host
-	title         string // the remote shell's title, once it sets one
-	hopStatus     string
-	hopEndpoint   string
-	state         tabState
-	err           string
+	local           bool
+	finding         bool
+	findText        string
+	findField       ui.Handle
+	terminalField   ui.Handle
+	id              int
+	host            store.Host
+	title           string // the remote shell's title, once it sets one
+	hopStatus       string
+	hopEndpoint     string
+	state           tabState
+	err             string
 	// keyChanged is set when connecting failed as the server's host key
 	// is not the one known: err then explains.
 	keyChanged bool

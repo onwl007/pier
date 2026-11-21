@@ -363,4 +363,3 @@ func TestSFTPBatchConflictAndChmodCheckboxes(t *testing.T) {
 		t.Fatalf("expected mode 0744 applied, got %v %v", info.Mode().Perm(), err)
 	}
 }
-
