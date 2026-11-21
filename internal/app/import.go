@@ -173,7 +173,7 @@ func (a *app) linkJumps(ctx context.Context, h store.Host, jumps []sshconfig.Jum
 		}
 		a.reload()
 	}
-	if _, err := store.Chain(a.hosts, h); err != nil {
+	if _, _, err := a.groups.Route(a.hosts, h); err != nil {
 		h.JumpID = ""
 		a.store.Save(ctx, h)
 		a.reload()
@@ -218,22 +218,23 @@ func (a *app) importView(c *ui.Context) {
 		}
 	}
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c).Width(480).Gap(12).Children(func() {
-			ui.Text(c, "Import from ~/.ssh/config").FontSize(17).Bold()
+		ui.Column(c).Width(490).Gap(14).Children(func() {
+			sheetHeader(c, "Import from ~/.ssh/config", "Keys are used from their paths; passwords can be added when editing a host.")
 			switch {
 			case d.loading:
-				ui.Spinner(c)
+				ui.Row(c).Padding(16).Center().Children(func() { ui.Spinner(c) })
 			case d.err != "":
-				ui.Text(c, d.err).TextColor(t.Danger)
+				ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
 			case len(d.items) == 0:
-				ui.Text(c, "~/.ssh/config names no hosts.").TextColor(t.TextMuted)
+				ui.Text(c, "~/.ssh/config names no hosts.").FontSize(12.5).TextColor(t.TextMuted)
 			default:
-				ui.Text(c, "Keys are used from where they are; passwords are asked for when you edit a host.").
-					FontSize(12).TextColor(t.TextMuted)
-				ui.Scroll(c.Key("importList")).MaxHeight(360).Children(func() {
-					ui.Column(c).Gap(8).Children(func() {
+				p := palette(t)
+				ui.Scroll(c.Key("importList")).MaxHeight(350).Children(func() {
+					ui.Column(c).Gap(6).Children(func() {
 						for i := range d.items {
-							a.importRow(c, &d.items[i])
+							ui.Column(c.Key("impWrap:"+d.items[i].entry.Alias)).Padding(8, 10).Radius(8).Background(p.elevated).Border(1, p.border).Children(func() {
+								a.importRow(c, &d.items[i])
+							})
 						}
 					})
 				})

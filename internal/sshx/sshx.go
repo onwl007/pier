@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -24,11 +25,18 @@ import (
 
 // Target is what to connect to and how to authenticate.
 type Target struct {
-	Address  string
-	Port     int
-	Username string
-	// Password, for password and keyboard-interactive auth.
-	Password string
+	ProxyURL     string
+	RequireAgent bool // report an unavailable agent when explicitly selected
+	// KeepAliveInterval defaults to 30 seconds. Zero disables keep-alive.
+	KeepAliveInterval *time.Duration
+	Address           string
+	Port              int
+	Username          string
+	// Password is the credential for SSH password authentication.
+	Credential  func(context.Context) (string, string, ssh.Signer, error)
+	Password    string
+	AskPassword func() (string, error)
+	Challenge   ssh.KeyboardInteractiveChallenge
 	// KeyPath is a private key file; Passphrase unlocks it when encrypted.
 	KeyPath    string
 	Passphrase string
@@ -41,6 +49,9 @@ type Target struct {
 	// is dialed directly, each next one through the one before, and the
 	// target through the last.
 	Jumps []Target
+	// OnHop reports the zero-based route position and SSH endpoint before
+	// dialing each jump and finally the destination.
+	OnHop func(index int, endpoint string)
 }
 
 // Name is how errors call the target: user@address:port.
@@ -61,13 +72,14 @@ func (t Target) addr() string {
 
 // Session is a shell on a server, for terminal.Options.Conn.
 type Session struct {
-	client  *ssh.Client
-	jumps   []*ssh.Client // the clients the connection goes through
-	session *ssh.Session
-	stdin   io.WriteCloser
-	out     *io.PipeReader
-	once    sync.Once
-	done    chan struct{}
+	interrupted atomic.Bool
+	client      *ssh.Client
+	jumps       []*ssh.Client // the clients the connection goes through
+	session     *ssh.Session
+	stdin       io.WriteCloser
+	out         *io.PipeReader
+	once        sync.Once
+	done        chan struct{}
 }
 
 // Connect dials the target, through its jump hosts if any, authenticates,
@@ -80,7 +92,13 @@ func Connect(ctx context.Context, t Target, cols, rows int) (*Session, error) {
 		}
 	}
 	var via *ssh.Client
-	for _, j := range t.Jumps {
+	for i, j := range t.Jumps {
+		if t.OnHop != nil {
+			t.OnHop(i, j.Name())
+		}
+		if i == 0 && t.ProxyURL != "" {
+			j.ProxyURL = t.ProxyURL
+		}
 		c, err := dialClient(ctx, via, j)
 		if err != nil {
 			closeJumps()
@@ -88,6 +106,9 @@ func Connect(ctx context.Context, t Target, cols, rows int) (*Session, error) {
 		}
 		jumps = append(jumps, c)
 		via = c
+	}
+	if t.OnHop != nil {
+		t.OnHop(len(t.Jumps), t.Name())
 	}
 	client, err := dialClient(ctx, via, t)
 	if err != nil {
@@ -97,28 +118,35 @@ func Connect(ctx context.Context, t Target, cols, rows int) (*Session, error) {
 		}
 		return nil, err
 	}
-	s, err := startShell(client, cols, rows)
+	s, err := startShell(client, jumps, cols, rows)
 	if err != nil {
 		client.Close()
 		closeJumps()
 		return nil, err
 	}
-	s.jumps = jumps
-	go s.keepAlive()
+	interval := 30 * time.Second
+	if t.KeepAliveInterval != nil {
+		interval = *t.KeepAliveInterval
+	}
+	if interval > 0 {
+		go s.keepAlive(interval)
+	}
 	return s, nil
 }
 
 // dialClient connects and authenticates to t: directly when via is nil,
 // otherwise through via's connection, as a direct-tcpip channel.
 func dialClient(ctx context.Context, via *ssh.Client, t Target) (*ssh.Client, error) {
-	cfg, err := clientConfig(ctx, t)
+	cfg, agentConn, err := clientConfig(ctx, t)
 	if err != nil {
 		return nil, err
 	}
+	if agentConn != nil {
+		defer agentConn.Close()
+	}
 	var conn net.Conn
 	if via == nil {
-		d := net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
-		conn, err = d.DialContext(ctx, "tcp", t.addr())
+		conn, err = firstHop(ctx, t.addr(), t.ProxyURL)
 	} else {
 		conn, err = via.DialContext(ctx, "tcp", t.addr())
 	}
@@ -139,7 +167,7 @@ func dialClient(ctx context.Context, via *ssh.Client, t Target) (*ssh.Client, er
 	return ssh.NewClient(c, chans, reqs), nil
 }
 
-func startShell(client *ssh.Client, cols, rows int) (*Session, error) {
+func startShell(client *ssh.Client, jumps []*ssh.Client, cols, rows int) (*Session, error) {
 	sess, err := client.NewSession()
 	if err != nil {
 		return nil, err
@@ -166,10 +194,14 @@ func startShell(client *ssh.Client, cols, rows int) (*Session, error) {
 		sess.Close()
 		return nil, err
 	}
-	s := &Session{client: client, session: sess, stdin: stdin, out: pr, done: make(chan struct{})}
+	s := &Session{client: client, jumps: jumps, session: sess, stdin: stdin, out: pr, done: make(chan struct{})}
 	go func() {
 		err := sess.Wait()
-		pw.CloseWithError(errOrEOF(err))
+		end := errOrEOF(err)
+		if !errors.Is(end, io.EOF) {
+			s.interrupted.Store(true)
+		}
+		pw.CloseWithError(end)
 		s.Close()
 	}()
 	return s, nil
@@ -208,18 +240,27 @@ func (s *Session) Close() error {
 	return nil
 }
 
+// Interrupted reports an abnormal end without a remote shell exit status.
+func (s *Session) Interrupted() bool { return s.interrupted.Load() }
+
 // Done is closed once the session ended.
 func (s *Session) Done() <-chan struct{} { return s.done }
 
-func (s *Session) keepAlive() {
-	tick := time.NewTicker(30 * time.Second)
+func (s *Session) keepAlive(interval time.Duration) {
+	tick := time.NewTicker(interval)
 	defer tick.Stop()
 	for {
 		select {
 		case <-s.done:
 			return
 		case <-tick.C:
-			if _, _, err := s.client.SendRequest("keepalive@openssh.com", true, nil); err != nil {
+			// Closing the transport also unblocks a probe when the peer
+			// silently disappears with the TCP connection still established.
+			timeout := time.AfterFunc(3*interval, func() { s.interrupted.Store(true); s.client.Close() })
+			_, _, err := s.client.SendRequest("keepalive@openssh.com", true, nil)
+			timeout.Stop()
+			if err != nil {
+				s.interrupted.Store(true)
 				s.Close()
 				return
 			}
@@ -227,30 +268,49 @@ func (s *Session) keepAlive() {
 	}
 }
 
-func clientConfig(ctx context.Context, t Target) (*ssh.ClientConfig, error) {
+func clientConfig(ctx context.Context, t Target) (*ssh.ClientConfig, net.Conn, error) {
+	var agentConn net.Conn
 	var auths []ssh.AuthMethod
+	if t.Credential != nil {
+		username, pw, signer, err := t.Credential(ctx)
+		if err != nil {
+			return nil, nil, fmt.Errorf("load credential: %w", err)
+		}
+		if username != "" {
+			t.Username = username
+		}
+		t.Password = pw
+		if signer != nil {
+			auths = append(auths, ssh.PublicKeys(signer))
+		}
+	}
 	if t.KeyPath != "" {
 		signer, err := loadKey(t.KeyPath, t.Passphrase)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		auths = append(auths, ssh.PublicKeys(signer))
 	}
 	if t.Password != "" {
-		pw := t.Password
-		auths = append(auths, ssh.Password(pw),
-			ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
-				answers := make([]string, len(questions))
-				for i := range answers {
-					answers[i] = pw
-				}
-				return answers, nil
-			}))
+		auths = append(auths, ssh.Password(t.Password))
 	}
-	if sock := os.Getenv("SSH_AUTH_SOCK"); sock != "" {
-		if conn, err := net.Dial("unix", sock); err == nil {
+	sock := os.Getenv("SSH_AUTH_SOCK")
+	if t.RequireAgent && sock == "" {
+		return nil, nil, errors.New("SSH Agent: SSH_AUTH_SOCK is not set")
+	}
+	if sock != "" {
+		if conn, err := (&net.Dialer{}).DialContext(ctx, "unix", sock); err == nil {
+			agentConn = conn
 			auths = append(auths, ssh.PublicKeysCallback(agent.NewClient(conn).Signers))
+		} else if t.RequireAgent {
+			return nil, nil, fmt.Errorf("connect to SSH agent: %w", err)
 		}
+	}
+	if t.Challenge != nil {
+		auths = append(auths, ssh.KeyboardInteractive(t.Challenge))
+	}
+	if t.AskPassword != nil && t.Password == "" {
+		auths = append(auths, ssh.PasswordCallback(t.AskPassword))
 	}
 	user := t.Username
 	if user == "" {
@@ -261,7 +321,7 @@ func clientConfig(ctx context.Context, t Target) (*ssh.ClientConfig, error) {
 		Auth:            auths,
 		HostKeyCallback: checkHostKey(ctx, t.ConfirmHostKey),
 		Timeout:         15 * time.Second,
-	}, nil
+	}, agentConn, nil
 }
 
 func loadKey(path, passphrase string) (ssh.Signer, error) {

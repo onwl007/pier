@@ -1,0 +1,40 @@
+name: Build macOS update
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Configure release
+        env:
+          UPDATE_PUBLIC_KEY: ${{ vars.MYGO_UPDATER_PUBLIC_KEY }}
+        run: |
+          version=$(jq -er '.version' mygo.json)
+          if [[ "$GITHUB_REF" != "refs/tags/v$version" ]]; then
+            echo "Select the tag v$version to build this version." >&2
+            exit 1
+          fi
+          : "${UPDATE_PUBLIC_KEY:?Set the MYGO_UPDATER_PUBLIC_KEY repository variable}"
+          jq --arg repo "$GITHUB_REPOSITORY" --arg key "$UPDATE_PUBLIC_KEY" \
+            '.updates = {github: $repo, publicKey: $key}' mygo.json > "$RUNNER_TEMP/mygo-release.json"
+          cp "$RUNNER_TEMP/mygo-release.json" mygo.json
+      - name: Build signed update and upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          : "${MYGO_UPDATER_PRIVATE_KEY:?Set the update signing secret}"
+          if ! gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes; then
+            test "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true
+          fi
+          go tool mygo build -platform darwin/arm64,darwin/amd64 -upload

@@ -11,14 +11,18 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 )
 
 // server is an SSH server that echoes what the shell is sent, and reports
@@ -26,21 +30,24 @@ import (
 type server struct {
 	addr     string
 	port     int
+	testHome string
 	password string
 	key      ssh.PublicKey // the client key it accepts
 	hostKey  ssh.Signer
 	// forwards counts the direct-tcpip channels it opened, as a jump host.
-	forwards atomic.Int32
+	forwards          atomic.Int32
+	ignoreKeepAlive   atomic.Bool
+	keepAliveRequests atomic.Int32
 }
 
-func newServer(t *testing.T, password string, clientKey ssh.PublicKey) *server {
+func newServer(t *testing.T, password string, clientKey ssh.PublicKey, configure ...func(*ssh.ServerConfig)) *server {
 	t.Helper()
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	hostKey, err := ssh.NewSignerFromKey(priv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &server{password: password, key: clientKey, hostKey: hostKey}
+	s := &server{testHome: t.TempDir(), password: password, key: clientKey, hostKey: hostKey}
 	cfg := &ssh.ServerConfig{
 		PasswordCallback: func(_ ssh.ConnMetadata, pw []byte) (*ssh.Permissions, error) {
 			if s.password != "" && string(pw) == s.password {
@@ -54,6 +61,9 @@ func newServer(t *testing.T, password string, clientKey ssh.PublicKey) *server {
 			}
 			return nil, fmt.Errorf("denied")
 		},
+	}
+	for _, apply := range configure {
+		apply(cfg)
 	}
 	cfg.AddHostKey(hostKey)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -76,11 +86,33 @@ func newServer(t *testing.T, password string, clientKey ssh.PublicKey) *server {
 }
 
 func (s *server) serve(c net.Conn, cfg *ssh.ServerConfig) {
-	_, chans, reqs, err := ssh.NewServerConn(c, cfg)
+	serverConn, chans, reqs, err := ssh.NewServerConn(c, cfg)
 	if err != nil {
 		return
 	}
-	go ssh.DiscardRequests(reqs)
+	go func() {
+		listeners := map[string]net.Listener{}
+		defer func() {
+			for _, ln := range listeners {
+				ln.Close()
+			}
+		}()
+		for req := range reqs {
+			if req.Type == "tcpip-forward" || req.Type == "cancel-tcpip-forward" {
+				testRemoteRequest(serverConn, req, listeners)
+				continue
+			}
+			if req.Type == "keepalive@openssh.com" {
+				s.keepAliveRequests.Add(1)
+				if s.ignoreKeepAlive.Load() {
+					continue
+				}
+			}
+			if req.WantReply {
+				req.Reply(false, nil)
+			}
+		}
+	}()
 	for nc := range chans {
 		if nc.ChannelType() == "direct-tcpip" {
 			go s.forward(nc)
@@ -93,6 +125,19 @@ func (s *server) serve(c net.Conn, cfg *ssh.ServerConfig) {
 		go func() {
 			for req := range reqs {
 				switch req.Type {
+				case "subsystem":
+					var args struct{ Name string }
+					if ssh.Unmarshal(req.Payload, &args) != nil || args.Name != "sftp" {
+						req.Reply(false, nil)
+						continue
+					}
+					files, err := sftp.NewServer(ch, sftp.WithServerWorkingDirectory(s.testHome))
+					req.Reply(err == nil, nil)
+					if err == nil {
+						files.Serve()
+						files.Close()
+					}
+					return
 				case "pty-req":
 					// string term, uint32 cols, uint32 rows, …
 					n := binary.BigEndian.Uint32(req.Payload)
@@ -101,6 +146,22 @@ func (s *server) serve(c net.Conn, cfg *ssh.ServerConfig) {
 					req.Reply(true, nil)
 				case "window-change":
 					fmt.Fprintf(ch, "size %dx%d\r\n", binary.BigEndian.Uint32(req.Payload), binary.BigEndian.Uint32(req.Payload[4:]))
+				case "exec":
+					var args struct{ Command string }
+					if ssh.Unmarshal(req.Payload, &args) != nil || args.Command != installPublicKey {
+						req.Reply(false, nil)
+						continue
+					}
+					req.Reply(true, nil)
+					cmd := exec.Command("/bin/sh", "-c", installPublicKey)
+					cmd.Env = []string{"HOME=" + s.testHome, "PATH=/usr/bin:/bin"}
+					cmd.Stdin = ch
+					status := uint32(0)
+					if err := cmd.Run(); err != nil {
+						status = 1
+					}
+					ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{status}))
+					ch.Close()
 				case "shell":
 					req.Reply(true, nil)
 					go func() {
@@ -139,12 +200,7 @@ func (s *server) forward(nc ssh.NewChannel) {
 	}
 	s.forwards.Add(1)
 	go ssh.DiscardRequests(reqs)
-	go func() {
-		io.Copy(ch, conn)
-		ch.CloseWrite()
-	}()
-	io.Copy(conn, ch)
-	conn.Close()
+	testRelay(conn, ch)
 }
 
 func useTempKnownHosts(t *testing.T) string {
@@ -355,7 +411,17 @@ func TestJumpChain(t *testing.T) {
 			{Address: j2.addr, Port: j2.port, Username: "b", Password: "two"},
 		},
 	}
+	var hops []string
+	target.OnHop = func(i int, endpoint string) {
+		if i != len(hops) {
+			t.Fatalf("hop index %d after %v", i, hops)
+		}
+		hops = append(hops, endpoint)
+	}
 	s, err := Connect(t.Context(), target, 80, 24)
+	if !slices.Equal(hops, []string{target.Jumps[0].Name(), target.Jumps[1].Name(), target.Name()}) {
+		t.Fatalf("reported hops %v", hops)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,11 +444,338 @@ func TestJumpChainBadHop(t *testing.T) {
 	useTempKnownHosts(t)
 	j := newServer(t, "one", nil)
 	dst := newServer(t, "two", nil)
+	var hops []int
 	_, err := Connect(t.Context(), Target{
 		Address: dst.addr, Port: dst.port, Password: "two",
+		OnHop: func(index int, _ string) { hops = append(hops, index) },
 		Jumps: []Target{{Address: j.addr, Port: j.port, Username: "a", Password: "wrong"}},
 	}, 80, 24)
+	if !slices.Equal(hops, []int{0}) {
+		t.Fatalf("failed route reported hops %v", hops)
+	}
 	if err == nil || !strings.Contains(err.Error(), "jump host a@") || !strings.Contains(err.Error(), "unable to authenticate") {
 		t.Fatalf("err %v", err)
 	}
+}
+
+func TestKeyboardInteractive(t *testing.T) {
+	useTempKnownHosts(t)
+	questions := []string{"Account", "One-time code"}
+	echo := []bool{true, false}
+	srv := newServer(t, "", nil, func(cfg *ssh.ServerConfig) {
+		cfg.KeyboardInteractiveCallback = func(meta ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			answers, err := challenge(meta.User(), "Verify your login", questions, echo)
+			if err != nil {
+				return nil, err
+			}
+			if !slices.Equal(answers, []string{"alice", "123456"}) {
+				return nil, errors.New("incorrect challenge answers")
+			}
+			return nil, nil
+		}
+	})
+	target := Target{Address: srv.addr, Port: srv.port, Username: "alice", Challenge: func(user, instruction string, prompts []string, visible []bool) ([]string, error) {
+		if user != "alice" || instruction != "Verify your login" || !slices.Equal(prompts, questions) || !slices.Equal(visible, echo) {
+			return nil, errors.New("unexpected challenge")
+		}
+		return []string{"alice", "123456"}, nil
+	}}
+	session, err := Connect(t.Context(), target, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	readUntil(t, session, "pty 80x24")
+}
+
+func TestPromptForSessionPassword(t *testing.T) {
+	useTempKnownHosts(t)
+	srv := newServer(t, "temporary", nil)
+	prompted := false
+	session, err := Connect(t.Context(), Target{Address: srv.addr, Port: srv.port, Username: "dev", AskPassword: func() (string, error) { prompted = true; return "temporary", nil }}, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	if !prompted {
+		t.Fatal("password prompt was skipped")
+	}
+	readUntil(t, session, "pty 80x24")
+}
+
+func TestKeepAliveSilentPeer(t *testing.T) {
+	useTempKnownHosts(t)
+	srv := newServer(t, "pw", nil)
+	srv.ignoreKeepAlive.Store(true)
+	target := Target{Address: srv.addr, Port: srv.port, Password: "pw", KeepAliveInterval: new(15 * time.Millisecond)}
+	session, err := Connect(t.Context(), target, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	readUntil(t, session, "pty")
+	select {
+	case <-session.Done():
+	case <-time.After(4 * time.Second):
+		t.Fatal("unanswered probe did not end session")
+	}
+	if !session.Interrupted() || srv.keepAliveRequests.Load() == 0 {
+		t.Fatal("silent peer was not classified as interrupted")
+	}
+	target.KeepAliveInterval = new(time.Duration(0))
+	disabled, err := Connect(t.Context(), target, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer disabled.Close()
+	before := srv.keepAliveRequests.Load()
+	select {
+	case <-disabled.Done():
+		t.Fatal("session with probes disabled closed")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if srv.keepAliveRequests.Load() != before {
+		t.Fatal("probe sent with keep-alive disabled")
+	}
+}
+
+func TestInstallPublicKey(t *testing.T) {
+	useTempKnownHosts(t)
+	srv := newServer(t, "pw", nil)
+	session, err := Connect(t.Context(), Target{Address: srv.addr, Port: srv.port, Username: "dev", Password: "pw"}, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	public := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(srv.hostKey.PublicKey())))
+	homeSSH := filepath.Join(srv.testHome, ".ssh")
+	if err := os.Mkdir(homeSSH, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(homeSSH, "authorized_keys")
+	if err := os.WriteFile(file, []byte("# preserve existing contents"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := session.InstallPublicKey(t.Context(), public); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := os.ReadFile(file)
+	if err != nil || string(data) != "# preserve existing contents\n"+public+"\n" {
+		t.Fatalf("authorized keys %q, %v", data, err)
+	}
+	restricted := "restrict " + public + " example\n"
+	if err := os.WriteFile(file, []byte(restricted), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.InstallPublicKey(t.Context(), public); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(file)
+	if err != nil || string(data) != restricted {
+		t.Fatal("restricted key changed", err)
+	}
+}
+
+func testRelay(conn net.Conn, ch ssh.Channel) {
+	defer conn.Close()
+	defer ch.Close()
+	done := make(chan struct{})
+	go func() { io.Copy(ch, conn); ch.CloseWrite(); close(done) }()
+	io.Copy(conn, ch)
+	conn.(*net.TCPConn).CloseWrite()
+	<-done
+}
+
+func testRemoteRequest(server *ssh.ServerConn, req *ssh.Request, listeners map[string]net.Listener) {
+	var r struct {
+		Host string
+		Port uint32
+	}
+	if ssh.Unmarshal(req.Payload, &r) != nil || r.Host != "127.0.0.1" {
+		req.Reply(false, nil)
+		return
+	}
+	address := net.JoinHostPort(r.Host, strconv.Itoa(int(r.Port)))
+	if req.Type == "cancel-tcpip-forward" {
+		ln := listeners[address]
+		if ln != nil {
+			ln.Close()
+			delete(listeners, address)
+		}
+		req.Reply(ln != nil, nil)
+		return
+	}
+	ln, err := net.Listen("tcp", address)
+	if err != nil {
+		req.Reply(false, nil)
+		return
+	}
+	listeners[ln.Addr().String()] = ln
+	port := uint32(ln.Addr().(*net.TCPAddr).Port)
+	req.Reply(true, ssh.Marshal(struct{ Port uint32 }{port}))
+	go func() {
+		for {
+			peer, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			origin := peer.RemoteAddr().(*net.TCPAddr)
+			msg := struct {
+				Host       string
+				Port       uint32
+				Origin     string
+				OriginPort uint32
+			}{r.Host, port, origin.IP.String(), uint32(origin.Port)}
+			ch, requests, err := server.OpenChannel("forwarded-tcpip", ssh.Marshal(msg))
+			if err != nil {
+				peer.Close()
+				continue
+			}
+			go ssh.DiscardRequests(requests)
+			go testRelay(peer, ch)
+		}
+	}()
+}
+
+func TestForwardLifecycle(t *testing.T) {
+	useTempKnownHosts(t)
+	srv := newServer(t, "pw", nil)
+	session, err := Connect(t.Context(), Target{Address: srv.addr, Port: srv.port, Password: "pw"}, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	origin, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer origin.Close()
+	go func() {
+		for {
+			c, err := origin.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); b, _ := io.ReadAll(c); fmt.Fprintf(c, "received %s", b) }()
+		}
+	}()
+	for _, direction := range []string{"Local", "Remote", "Dynamic"} {
+		t.Run(direction, func(t *testing.T) {
+			f, err := session.StartForward(t.Context(), direction, "127.0.0.1:0", origin.Addr().String(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Stop()
+			c, err := net.Dial("tcp", f.Address)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			c.SetDeadline(time.Now().Add(3 * time.Second))
+			if direction == "Dynamic" {
+				c.Write([]byte{5, 1, 0})
+				var greeting [2]byte
+				if _, err := io.ReadFull(c, greeting[:]); err != nil || greeting != [2]byte{5, 0} {
+					t.Fatal("SOCKS greeting", err)
+				}
+				port := origin.Addr().(*net.TCPAddr).Port
+				request := append([]byte{5, 1, 0, 3, 9}, []byte("localhost")...)
+				request = binary.BigEndian.AppendUint16(request, uint16(port))
+				request = append(request, []byte("hello")...)
+				c.Write(request)
+				var reply [10]byte
+				if _, err := io.ReadFull(c, reply[:]); err != nil || reply[1] != 0 {
+					t.Fatalf("SOCKS connect reply %x: %v", reply, err)
+				}
+			} else {
+				c.Write([]byte("hello"))
+			}
+			c.(*net.TCPConn).CloseWrite()
+			got, err := io.ReadAll(c)
+			if err != nil || string(got) != "received hello" {
+				t.Fatalf("reply %q: %v", got, err)
+			}
+			pending, err := net.Dial("tcp", f.Address)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer pending.Close()
+			f.Stop()
+			select {
+			case <-f.Done():
+			case <-time.After(4 * time.Second):
+				t.Fatal("forward did not stop")
+			}
+			if extra, err := net.DialTimeout("tcp", f.Address, time.Second); err == nil {
+				extra.Close()
+				t.Fatal("listener survived stop")
+			}
+			pending.SetReadDeadline(time.Now().Add(time.Second))
+			if _, err := pending.Read(make([]byte, 1)); err == nil {
+				t.Fatal("active connection survived stop")
+			}
+		})
+	}
+	f, err := session.StartForward(t.Context(), "Local", "127.0.0.1:0", origin.Addr().String(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.Close()
+	select {
+	case <-f.Done():
+	case <-time.After(3 * time.Second):
+		t.Fatal("listener survived session")
+	}
+}
+
+func TestSelectedSSHAgent(t *testing.T) {
+	useTempKnownHosts(t)
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServer(t, "", key)
+	target := Target{Address: srv.addr, Port: srv.port, Username: "agent-user", RequireAgent: true}
+	t.Setenv("SSH_AUTH_SOCK", "")
+	if _, err := Connect(t.Context(), target, 80, 24); err == nil || !strings.Contains(err.Error(), "SSH_AUTH_SOCK") {
+		t.Fatalf("missing agent: %v", err)
+	}
+	// Keep the Unix socket path within the sockaddr_un limit on macOS.
+	dir, err := os.MkdirTemp("", "mgt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	socket := filepath.Join(dir, "a")
+	t.Setenv("SSH_AUTH_SOCK", socket)
+	if _, err := Connect(t.Context(), target, 80, 24); err == nil || !strings.Contains(err.Error(), "connect to SSH agent") {
+		t.Fatalf("unreachable agent: %v", err)
+	}
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	keys := agent.NewKeyring()
+	if err := keys.Add(agent.AddedKey{PrivateKey: priv}); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		c, err := listener.Accept()
+		if err == nil {
+			defer c.Close()
+			agent.ServeAgent(keys, c)
+		}
+	}()
+	session, err := Connect(t.Context(), target, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.Close()
 }

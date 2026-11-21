@@ -18,7 +18,6 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
-	"sync"
 	"syscall"
 
 	"github.com/creack/pty"
@@ -152,7 +151,6 @@ func forward(nc ssh.NewChannel) {
 func session(ch ssh.Channel, reqs <-chan *ssh.Request, shell string) {
 	defer ch.Close()
 	var (
-		mu         sync.Mutex
 		f          *os.File
 		cols, rows uint32 = 80, 24
 		term              = "xterm-256color"
@@ -168,35 +166,33 @@ func session(ch ssh.Channel, reqs <-chan *ssh.Request, shell string) {
 			n := binary.BigEndian.Uint32(req.Payload)
 			term = string(req.Payload[4 : 4+n])
 			p := req.Payload[4+n:]
-			mu.Lock()
 			cols, rows = binary.BigEndian.Uint32(p), binary.BigEndian.Uint32(p[4:])
-			mu.Unlock()
 			req.Reply(true, nil)
 		case "window-change":
-			mu.Lock()
 			cols, rows = binary.BigEndian.Uint32(req.Payload), binary.BigEndian.Uint32(req.Payload[4:])
 			resize()
-			mu.Unlock()
 		case "env":
 			req.Reply(true, nil)
 		case "shell":
+			if f != nil {
+				req.Reply(false, nil)
+				continue
+			}
 			cmd := exec.Command(shell, "-l")
 			cmd.Env = append(os.Environ(), "TERM="+term)
 			cmd.Dir, _ = os.UserHomeDir()
-			mu.Lock()
 			var err error
 			f, err = pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
-			mu.Unlock()
 			if err != nil {
 				req.Reply(false, nil)
 				return
 			}
+			defer f.Close() // the request loop owns resize and close
 			req.Reply(true, nil)
 			go func() {
 				// The client went: hang up its shell.
 				io.Copy(f, ch)
 				cmd.Process.Signal(syscall.SIGHUP)
-				f.Close()
 			}()
 			go func() {
 				io.Copy(ch, f)

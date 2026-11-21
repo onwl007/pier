@@ -4,6 +4,7 @@ package app
 import (
 	"context"
 	"log"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
@@ -24,19 +25,35 @@ const (
 
 // tab is one session: a terminal connected to a host.
 type tab struct {
-	id    int
-	host  store.Host
-	title string // the remote shell's title, once it sets one
-	state tabState
-	err   string
+	split         *terminalSplit
+	pane          ui.Handle
+	log           *sessionLog
+	files         *fileBrowser
+	rules         []store.ForwardRule
+	forwards      map[string]*activeForward
+	local         bool
+	finding       bool
+	findText      string
+	findField     ui.Handle
+	terminalField ui.Handle
+	id            int
+	host          store.Host
+	title         string // the remote shell's title, once it sets one
+	hopStatus     string
+	hopEndpoint   string
+	state         tabState
+	err           string
 	// keyChanged is set when connecting failed as the server's host key
 	// is not the one known: err then explains.
 	keyChanged bool
 	// ask is the new host key the connection waits to have trusted.
-	ask    *hostKeyAsk
-	term   *terminal.Terminal
-	sess   *sshx.Session
-	cancel context.CancelFunc // stops connecting
+	challenge  *authChallenge
+	ask        *hostKeyAsk
+	term       *terminal.Terminal
+	sess       *sshx.Session
+	attempts   int
+	retryTimer *time.Timer
+	cancel     context.CancelFunc // stops connecting
 }
 
 // hostKeyAsk is a question to the user: trust this host key?
@@ -49,28 +66,58 @@ func (t *tab) label() string {
 	if t.title != "" {
 		return t.title
 	}
+	if t.local {
+		return "Local shell"
+	}
 	return t.host.Title()
 }
 
 // app is the window's state. It is read and changed on the main thread
 // only: by the view, and by goroutines through post.
 type app struct {
-	win   *mygo.Window
-	store *store.Store
+	broadcast broadcastInput
+	syncing   *folderSyncDialog
+	lock      applicationLock
+	logging   *logDialog
+	backup    *backupDialog
+	win       *mygo.Window
+	store     *store.Store
 
-	hosts    []store.Host
-	selected string // the ID of the host chosen in the sidebar
-	query    string
-	loadErr  string
+	groups           store.Groups
+	groupPaths       map[string]string
+	credentials      []store.Credential
+	savedSnippets    []store.Snippet
+	savedForwards    []store.ForwardRule
+	hostForwards     map[string][]store.ForwardRule
+	library          *credentialDialog
+	grouping         groupDialog
+	hosts            []store.Host
+	selected         string // the ID of the host chosen in Vault
+	inspectGroup     string // non-empty when inspecting a group folder card
+	vaultSection     string // "", "recent", "keychain", "snippets", "forwards", or group ID
+	vaultListMode    bool   // false = default Grid cards, true = compact List
+	sidebarHidden    bool   // auto-collapsed in terminal/SFTP, toggleable with Cmd+\ / Ctrl+\
+	expandedGroups   map[string]bool
+	collapsedBuckets map[string]bool
+	query            string
+	loadErr          string
 
 	tabs   []*tab
 	active int // index into tabs, -1 for the home page
 	nextID int
 
-	form      hostForm
-	deleting  deleteDialog
-	importing importDialog
-	toast     string
+	forwardRuns   map[string]*activeForward
+	forwarding    forwardDialog
+	preferences   store.TerminalSettings
+	terminalTheme *terminal.Theme
+	settings      settingsDialog
+	snippets      snippetDialog
+	launcher      launcher
+	form          hostForm
+	deleting      deleteDialog
+	duplicating   duplicateDialog
+	importing     importDialog
+	toast         string
 
 	// postFn, if set, replaces post, as in tests, which have no window.
 	postFn func(func())
@@ -92,7 +139,7 @@ func Run() error {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
-	a := &app{active: -1}
+	a := &app{active: -1, preferences: store.DefaultTerminalSettings()}
 	mygo.App.WhenReady(func() {
 		s, err := store.Open(context.Background())
 		if err != nil {
@@ -100,8 +147,9 @@ func Run() error {
 			a.loadErr = "Could not open the database: " + err.Error()
 		} else {
 			a.store = s
-			a.reload()
+
 		}
+		a.lock = applicationLock{secrets: store.DefaultSecrets, locked: true}
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:                mygo.App.Name(),
 			Width:                1100,
@@ -115,6 +163,7 @@ func Run() error {
 			Vibrancy:             mygo.VibrancySidebar,
 			Content:              ui.View(a.view),
 		})
+		a.readAppLock()
 		// Opening the app again shows the window that runs.
 		mygo.App.OnSecondInstance(func([]string, string) {
 			a.win.Show()
@@ -142,6 +191,45 @@ func (a *app) reload() {
 	if err != nil {
 		a.loadErr = err.Error()
 		return
+	}
+	groups, err := a.store.Groups(context.Background())
+	if err != nil {
+		a.loadErr = err.Error()
+		return
+	}
+	items, err := a.store.Credentials(context.Background())
+	if err != nil {
+		a.loadErr = err.Error()
+		return
+	}
+	snippets, err := a.store.Snippets(context.Background())
+	if err == nil {
+		a.savedSnippets = snippets
+	}
+	forwards, err := a.store.AllForwardRules(context.Background())
+	if err == nil {
+		a.savedForwards = forwards
+		byHost := make(map[string][]store.ForwardRule)
+		for _, r := range forwards {
+			byHost[r.HostID] = append(byHost[r.HostID], r)
+		}
+		a.hostForwards = byHost
+	}
+	a.credentials = items
+	a.groups = groups
+	a.groupPaths = make(map[string]string, len(groups))
+	for id := range groups {
+		a.groupPaths[id] = groups.Path(id)
+	}
+	if a.vaultSection != "" && a.vaultSection != "recent" && a.vaultSection != "keychain" && a.vaultSection != "snippets" && a.vaultSection != "forwards" {
+		if _, ok := groups[a.vaultSection]; !ok {
+			a.vaultSection = ""
+		}
+	}
+	if a.inspectGroup != "" {
+		if _, ok := groups[a.inspectGroup]; !ok {
+			a.inspectGroup = ""
+		}
 	}
 	a.hosts, a.loadErr = hosts, ""
 }
