@@ -4,14 +4,12 @@ package main
 import (
 	"log"
 
-	"github.com/egoist/mygo"
-	nativeupdater "github.com/egoist/mygo/plugins/updater/native"
-
 	"mygoterm/internal/app"
+	"mygoterm/internal/platform"
 )
 
 func main() {
-	mygo.Use(nativeupdater.Plugin)
+	platform.RegisterPlugins()
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}

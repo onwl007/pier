@@ -26,6 +26,9 @@ func (a *app) connect(h store.Host) {
 }
 
 func (a *app) localShell() {
+	if !a.caps().LocalShell {
+		return
+	}
 	t := a.newTab()
 	t.local = true
 	a.attach(t, nil)
@@ -265,7 +268,7 @@ func (a *app) attach(t *tab, sess *sshx.Session) {
 	}
 	t.log = &sessionLog{onError: func(err error) { a.post(func() { a.toast = "Session log: " + err.Error() }) }}
 	if t.local {
-		if err := configureLocal(&opts, p.Shell, t.log); err != nil {
+		if err := a.platform().LocalShell().Configure(&opts, p.Shell, t.log); err != nil {
 			t.state, t.err = tabFailed, err.Error()
 			return
 		}

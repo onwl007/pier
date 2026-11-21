@@ -336,7 +336,7 @@ func (a *app) hostFormView(c *ui.Context) {
 							if f.auth == formPassword {
 								ui.Field(c, m.HostFormPassword(), func() {
 									ui.TextInput(c.Key("password"), &f.secret).Password()
-								}).Description(m.HostFormKeychainDesc(keychainNameFor(m)))
+								}).Description(m.HostFormKeychainDesc(a.keychainName(m)))
 							} else if f.auth == formGroup {
 								ui.Field(c, m.HostFormPassphrase(), func() {
 									ui.TextInput(c.Key("groupsecret"), &f.secret).Password().Placeholder(m.HostFormGroupSecretPlaceholder())
@@ -352,7 +352,7 @@ func (a *app) hostFormView(c *ui.Context) {
 								})
 								ui.Field(c, m.HostFormPassphrase(), func() {
 									ui.TextInput(c.Key("passphrase"), &f.secret).Password().Placeholder(m.HostFormPassphrasePlaceholder())
-								}).Description(m.HostFormKeychainDesc(keychainNameFor(m)))
+								}).Description(m.HostFormKeychainDesc(a.keychainName(m)))
 							}
 						})
 					})

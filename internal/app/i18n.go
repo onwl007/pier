@@ -1,11 +1,10 @@
 package app
 
 import (
-	"runtime"
-
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"mygoterm/internal/platform"
 	"mygoterm/locales"
 )
 
@@ -36,8 +35,8 @@ func (a *app) applyLocale(tag string) {
 	}
 }
 
-func keychainNameFor(m locales.Messages) string {
-	if runtime.GOOS == "darwin" {
+func (a *app) keychainName(m locales.Messages) string {
+	if a.caps().Keychain == platform.KeychainMacOS {
 		return m.CommonKeychainMacOS()
 	}
 	return m.CommonKeychainSystem()

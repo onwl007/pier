@@ -166,17 +166,18 @@ func (a *app) tabBar(c *ui.Context) {
 
 	ui.Row(c.Key("tabbar")).Height(h).Padding(0, rightPad, 0, leftPad).Gap(4).AlignItems(ui.Center).
 		DragWindow().Children(func() {
+		caps := a.caps()
 		if compact {
-			ghostIconButton(c, "showSidebar", m.SidebarShow(), m.SidebarShowTip(modKey()),
+			ghostIconButton(c, "showSidebar", m.SidebarShow(), m.SidebarShowTip(a.modKey()),
 				"sidebar.leading", iconSidebar, a.mobileDrawer, ui.Transparent, func() { a.mobileDrawer = !a.mobileDrawer })
 		} else if a.sidebarHidden {
-			ghostIconButton(c, "showSidebar", m.SidebarShow(), m.SidebarShowTip(modKey()),
+			ghostIconButton(c, "showSidebar", m.SidebarShow(), m.SidebarShowTip(a.modKey()),
 				"sidebar.leading", iconSidebar, false, t.TextMuted, func() { a.sidebarHidden = false })
 		}
 
 		a.tabButton(c, -1, "home", "house", iconHome, m.TabVault(), tabConnected)
 
-		if a.sidebarHidden && !compact {
+		if a.sidebarHidden && !compact && caps.LocalShell {
 			ghostIconButton(c, "tabLocal", m.SidebarLocalShell(), m.SidebarNewLocalShellTip(),
 				"terminal", iconTerminal, false, t.TextMuted, a.localShell)
 		}
@@ -195,7 +196,7 @@ func (a *app) tabBar(c *ui.Context) {
 					a.tabButton(c, i, tb.id, sfName, fb, a.tabLabel(i), tb.state)
 				}
 
-				ghostIconButton(c, "tabQuick", m.TabQuickConnect(), m.TabQuickConnectTip(modKey()),
+				ghostIconButton(c, "tabQuick", m.TabQuickConnect(), m.TabQuickConnectTip(a.modKey()),
 					"plus", iconPlus, false, t.TextMuted, a.quickConnect)
 			})
 		})
@@ -245,11 +246,11 @@ func (a *app) tabBar(c *ui.Context) {
 				}
 			}
 		} else {
-			caption := modKey() + "K"
-			if compact {
-				caption = ""
+			caption := ""
+			if !compact && a.modKey() != "" {
+				caption = a.modKey() + "K"
 			}
-			toolbarChip(c, "tabPalette", m.TabCommands(), caption, m.TabCommandsTip(modKey()),
+			toolbarChip(c, "tabPalette", m.TabCommands(), caption, m.TabCommandsTip(a.modKey()),
 				"magnifyingglass", iconSearch, false, t.TextMuted, a.commandPalette)
 		}
 	})

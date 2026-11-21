@@ -23,7 +23,7 @@ func (a *app) showExtraKeys(c *ui.Context) bool {
 	if a.extraKeysOverride != nil {
 		return *a.extraKeysOverride
 	}
-	return isCompact(c)
+	return a.caps().TouchFirst || isCompact(c)
 }
 
 func (a *app) toggleExtraKeys(c *ui.Context) {

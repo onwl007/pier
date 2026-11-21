@@ -3,7 +3,6 @@ package app
 
 import (
 	"context"
-	"log"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -11,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/pkg/sftp"
 
+	"mygoterm/internal/platform"
 	"mygoterm/internal/sshx"
 	"mygoterm/internal/store"
 )
@@ -145,6 +145,31 @@ type app struct {
 	// Host TCP latency diagnostics.
 	probes  map[string]*probeState
 	probeFn func(ctx context.Context, address string, port int, proxyURL string) (time.Duration, error)
+
+	// plat provides OS capabilities and native integrations (defaults to platform.Current()).
+	plat platform.Platform
+}
+
+func newApp(plat platform.Platform) *app {
+	if plat == nil {
+		plat = platform.Current()
+	}
+	return &app{active: -1, preferences: store.DefaultTerminalSettings(), plat: plat}
+}
+
+func (a *app) platform() platform.Platform {
+	if a.plat != nil {
+		return a.plat
+	}
+	return platform.Current()
+}
+
+func (a *app) caps() platform.Capabilities {
+	return a.platform().Caps()
+}
+
+func (a *app) modKey() string {
+	return a.caps().ModKey
 }
 
 // post runs fn on the main thread and redraws the window.
@@ -156,54 +181,6 @@ func (a *app) post(fn func()) {
 	if a.win != nil {
 		a.win.Update(fn)
 	}
-}
-
-// Run starts the app and returns when it quits.
-func Run() error {
-	if !mygo.App.RequestSingleInstanceLock() {
-		return nil
-	}
-	a := &app{active: -1, preferences: store.DefaultTerminalSettings()}
-	mygo.App.WhenReady(func() {
-		s, err := store.Open(context.Background())
-		if err != nil {
-			log.Printf("open database: %v", err)
-			a.loadErr = "Could not open the database: " + err.Error()
-		} else {
-			a.store = s
-
-		}
-		a.lock = applicationLock{secrets: store.DefaultSecrets, locked: true}
-		a.win = mygo.NewWindow(mygo.WindowOptions{
-			Title:                mygo.App.Name(),
-			Width:                1100,
-			Height:               700,
-			MinWidth:             760,
-			MinHeight:            440,
-			StateKey:             "main",
-			TitleBarStyle:        mygo.TitleBarHidden,
-			TitleBarHeight:       tabBarHeight,
-			TrafficLightPosition: &mygo.Point{X: 16, Y: 16},
-			Vibrancy:             mygo.VibrancySidebar,
-			Content:              ui.View(a.view),
-		})
-		a.readAppLock()
-		// Opening the app again shows the window that runs.
-		mygo.App.OnSecondInstance(func([]string, string) {
-			a.win.Show()
-			a.win.Focus()
-		})
-		a.win.OnClosed(func() {
-			for _, t := range a.tabs {
-				t.close()
-			}
-			if a.store != nil {
-				a.store.Close()
-			}
-			mygo.App.Quit()
-		})
-	})
-	return mygo.App.Run()
 }
 
 // reload reads the hosts again.

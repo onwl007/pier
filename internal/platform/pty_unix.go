@@ -1,6 +1,6 @@
-//go:build darwin || linux
+//go:build (darwin && !ios) || (linux && !android)
 
-package app
+package platform
 
 import (
 	"cmp"
@@ -18,16 +18,20 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+type unixLocalShell struct{}
+
+func currentLocalShell() LocalShellProvider { return unixLocalShell{} }
+
 // localPTY exposes the shell's output to the same recorder used by SSH.
 // Input always goes directly to the PTY, including when echo is disabled.
 type localPTY struct {
 	*os.File
-	process *os.Process
-	done    chan struct{}
-	log     *sessionLog
+	process  *os.Process
+	done     chan struct{}
+	recorder ShellRecorder
 }
 
-func configureLocal(opts *terminal.Options, shell string, log *sessionLog) error {
+func (unixLocalShell) Configure(opts *terminal.Options, shell string, rec ShellRecorder) error {
 	defaultShell := "/bin/sh"
 	if runtime.GOOS == "darwin" {
 		defaultShell = "/bin/zsh"
@@ -61,7 +65,7 @@ func configureLocal(opts *terminal.Options, shell string, log *sessionLog) error
 		}
 		return err
 	}
-	conn := &localPTY{File: master, process: cmd.Process, done: make(chan struct{}), log: log}
+	conn := &localPTY{File: master, process: cmd.Process, done: make(chan struct{}), recorder: rec}
 	go func() {
 		cmd.Wait()
 		if integrationDir != "" {
@@ -106,8 +110,8 @@ func startPTY(cmd *exec.Cmd) (*os.File, error) {
 
 func (p *localPTY) Read(buf []byte) (int, error) {
 	n, err := p.File.Read(buf)
-	if n > 0 {
-		p.log.output(buf[:n])
+	if n > 0 && p.recorder != nil {
+		p.recorder.Output(buf[:n])
 	}
 	if errors.Is(err, syscall.EIO) {
 		err = io.EOF
@@ -128,7 +132,9 @@ func (p *localPTY) ResizePixels(cols, rows, cellWidth, cellHeight int) error {
 	if err := errors.Join(err, ioctlErr); err != nil {
 		return err
 	}
-	p.log.resize(cols, rows)
+	if p.recorder != nil {
+		p.recorder.Resize(cols, rows)
+	}
 	return nil
 }
 

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/ui"
 
 	"mygoterm/internal/store"
@@ -131,7 +130,8 @@ func (a *app) launcherView(c *ui.Context) {
 	d := &a.launcher
 	t := c.Theme()
 	p := palette(t)
-	mod := modKey()
+	mod := a.modKey()
+	caps := a.caps()
 	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
 		ui.Column(c.Key(d.commands)).Width(modalWidth(c, 500)).Gap(12).Children(func() {
@@ -152,20 +152,36 @@ func (a *app) launcherView(c *ui.Context) {
 			}
 
 			kindAction := m.LauncherKindAction()
+			kbdOf := func(key string) string {
+				if mod == "" {
+					return ""
+				}
+				return mod + key
+			}
 			commands := []launcherCommand{
-				{kindAction, m.LauncherQuickTitle(), m.LauncherCmdQuickSub(), mod + "T", "quick connect", a.quickConnect},
-				{kindAction, m.LauncherCmdNewHost(), m.LauncherCmdNewHostSub(), mod + "N", "new host", a.newHost},
-				{kindAction, m.SidebarLocalShell(), m.LauncherCmdLocalSub(), "", "local shell terminal", a.localShell},
-				{m.LauncherKindView(), m.LauncherCmdToggleSidebar(), m.LauncherCmdToggleSidebarSub(), mod + "\\", "toggle sidebar", func() { a.sidebarHidden = !a.sidebarHidden }},
-				{kindAction, m.SidebarSnippets(), m.LauncherCmdSnippetsSub(), "", "snippets", a.openSnippets},
-				{kindAction, m.SidebarSettings(), m.LauncherCmdSettingsSub(), mod + ",", "settings language theme", a.openSettings},
-				{kindAction, m.GroupsTitle(), m.LauncherCmdGroupsSub(), "", "host groups", a.openGroups},
-				{kindAction, m.CredTitle(), m.LauncherCmdCredsSub(), "", "keys identities keychain credentials", a.openCredentials},
-				{kindAction, m.TabPortForwards(), m.LauncherCmdForwardsSub(), "", "port forwards tunnels", a.openForwards},
-				{kindAction, m.LauncherCmdSFTP(), m.LauncherCmdSFTPSub(), "", "sftp files", a.openFiles},
-				{kindAction, m.LauncherCmdImport(), m.LauncherCmdImportSub(), "", "import ssh config", a.startImport},
-				{kindAction, m.LauncherCmdBackup(), m.LauncherCmdBackupSub(), "", "encrypted backup", a.openBackup},
-				{kindAction, m.LauncherCmdUpdates(), m.LauncherCmdUpdatesSub(), "", "check updates", updater.CheckForUpdates},
+				{kindAction, m.LauncherQuickTitle(), m.LauncherCmdQuickSub(), kbdOf("T"), "quick connect", a.quickConnect},
+				{kindAction, m.LauncherCmdNewHost(), m.LauncherCmdNewHostSub(), kbdOf("N"), "new host", a.newHost},
+			}
+			if caps.LocalShell {
+				commands = append(commands, launcherCommand{kindAction, m.SidebarLocalShell(), m.LauncherCmdLocalSub(), "", "local shell terminal", a.localShell})
+			}
+			commands = append(commands,
+				launcherCommand{m.LauncherKindView(), m.LauncherCmdToggleSidebar(), m.LauncherCmdToggleSidebarSub(), kbdOf("\\"), "toggle sidebar", func() { a.sidebarHidden = !a.sidebarHidden }},
+				launcherCommand{kindAction, m.SidebarSnippets(), m.LauncherCmdSnippetsSub(), "", "snippets", a.openSnippets},
+				launcherCommand{kindAction, m.SidebarSettings(), m.LauncherCmdSettingsSub(), kbdOf(","), "settings language theme", a.openSettings},
+				launcherCommand{kindAction, m.GroupsTitle(), m.LauncherCmdGroupsSub(), "", "host groups", a.openGroups},
+				launcherCommand{kindAction, m.CredTitle(), m.LauncherCmdCredsSub(), "", "keys identities keychain credentials", a.openCredentials},
+				launcherCommand{kindAction, m.TabPortForwards(), m.LauncherCmdForwardsSub(), "", "port forwards tunnels", a.openForwards},
+				launcherCommand{kindAction, m.LauncherCmdSFTP(), m.LauncherCmdSFTPSub(), "", "sftp files", a.openFiles},
+			)
+			if caps.SSHConfigImport {
+				commands = append(commands, launcherCommand{kindAction, m.LauncherCmdImport(), m.LauncherCmdImportSub(), "", "import ssh config", a.startImport})
+			}
+			commands = append(commands, launcherCommand{kindAction, m.LauncherCmdBackup(), m.LauncherCmdBackupSub(), "", "encrypted backup", a.openBackup})
+			if caps.AutoUpdater {
+				if upd := a.platform().Updater(); upd != nil {
+					commands = append(commands, launcherCommand{kindAction, m.LauncherCmdUpdates(), m.LauncherCmdUpdatesSub(), "", "check updates", upd.CheckForUpdates})
+				}
 			}
 			if len(a.tabs) > 1 {
 				commands = append(commands, launcherCommand{kindAction, m.LauncherCmdBroadcast(), m.LauncherCmdBroadcastSub(), "", "broadcast input", a.chooseBroadcast})

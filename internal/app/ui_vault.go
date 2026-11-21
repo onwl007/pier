@@ -168,7 +168,7 @@ func (a *app) sidebar(c *ui.Context) {
 				ui.Text(c, "MyGoTerm").FontSize(12.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 			}
 			ui.Spacer(c)
-			ghostIconButton(c, "hideSidebar", m.SidebarHide(), m.SidebarHideTip(modKey()),
+			ghostIconButton(c, "hideSidebar", m.SidebarHide(), m.SidebarHideTip(a.modKey()),
 				"sidebar.leading", iconSidebar, false, t.TextMuted, func() {
 					if isCompact(c) {
 						a.mobileDrawer = false
@@ -239,25 +239,30 @@ func (a *app) sidebar(c *ui.Context) {
 		})
 
 		ui.Divider(c)
+		caps := a.caps()
 		ui.Row(c.Key("sidebarFooter")).Height(38).Padding(0, 8).Gap(2).AlignItems(ui.Center).Children(func() {
-			localBtn := ui.ButtonBase(c.Key("local")).Label(m.SidebarLocalShell()).Tooltip(m.SidebarLocalShellTip()).Height(28).Padding(0, 8).Gap(6).Radius(6).AlignItems(ui.Center)
-			if localBtn.Hovered() {
-				localBtn.Background(p.hover)
+			if caps.LocalShell {
+				localBtn := ui.ButtonBase(c.Key("local")).Label(m.SidebarLocalShell()).Tooltip(m.SidebarLocalShellTip()).Height(28).Padding(0, 8).Gap(6).Radius(6).AlignItems(ui.Center)
+				if localBtn.Hovered() {
+					localBtn.Background(p.hover)
+				}
+				localBtn.Children(func() {
+					glyph(c, "terminal", iconTerminal, 13, t.TextMuted)
+					ui.Text(c, m.SidebarLocalShell()).FontSize(12).TextColor(t.TextMuted).SingleLine()
+				})
+				localBtn.OnClick(func() { a.mobileDrawer = false; a.localShell() })
 			}
-			localBtn.Children(func() {
-				glyph(c, "terminal", iconTerminal, 13, t.TextMuted)
-				ui.Text(c, m.SidebarLocalShell()).FontSize(12).TextColor(t.TextMuted).SingleLine()
-			})
-			localBtn.OnClick(func() { a.mobileDrawer = false; a.localShell() })
 
 			ui.Spacer(c)
 
 			ghostIconButton(c, "backups", m.SidebarBackups(), m.SidebarBackupsTip(), "archivebox", iconArchive, false, t.TextMuted, func() { a.mobileDrawer = false; a.openBackup() })
-			ghostIconButton(c, "sync", m.SidebarSync(), m.SidebarSyncTip(), "icloud", iconCloud, false, t.TextMuted, func() { a.mobileDrawer = false; a.openFolderSync() })
-			if a.lock.verifier != nil {
-				ghostIconButton(c, "lockNow", m.SidebarLock(), m.SidebarLockTip(modKey()), "lock", iconLock, false, t.TextMuted, func() { a.mobileDrawer = false; a.lockNow() })
+			if caps.FolderSync {
+				ghostIconButton(c, "sync", m.SidebarSync(), m.SidebarSyncTip(), "icloud", iconCloud, false, t.TextMuted, func() { a.mobileDrawer = false; a.openFolderSync() })
 			}
-			ghostIconButton(c, "settings", m.SidebarSettings(), m.SidebarSettingsTip(modKey()), "gearshape", iconSettings, false, t.TextMuted, func() { a.mobileDrawer = false; a.openSettings() })
+			if a.lock.verifier != nil {
+				ghostIconButton(c, "lockNow", m.SidebarLock(), m.SidebarLockTip(a.modKey()), "lock", iconLock, false, t.TextMuted, func() { a.mobileDrawer = false; a.lockNow() })
+			}
+			ghostIconButton(c, "settings", m.SidebarSettings(), m.SidebarSettingsTip(a.modKey()), "gearshape", iconSettings, false, t.TextMuted, func() { a.mobileDrawer = false; a.openSettings() })
 		})
 	})
 }
@@ -509,10 +514,12 @@ func (a *app) vaultHeader(c *ui.Context) {
 				listBtn.OnClick(func() { a.vaultListMode = true })
 			})
 
-			ghostIconButton(c, "importBtn", m.VaultImportSSH(), m.VaultImportSSHTip(),
-				"square.and.arrow.down", iconImport, false, t.TextMuted, a.startImport)
+			if a.caps().SSHConfigImport {
+				ghostIconButton(c, "importBtn", m.VaultImportSSH(), m.VaultImportSSHTip(),
+					"square.and.arrow.down", iconImport, false, t.TextMuted, a.startImport)
+			}
 
-			ui.PrimaryButton(c.Key("newHostBtn"), m.VaultNewHostBtn()).Tooltip(m.VaultNewHostTip(modKey())).OnClick(func() {
+			ui.PrimaryButton(c.Key("newHostBtn"), m.VaultNewHostBtn()).Tooltip(m.VaultNewHostTip(a.modKey())).OnClick(func() {
 				a.newHost()
 				if inGroup {
 					a.form.group = a.groupLabel(g.ID)
@@ -582,7 +589,9 @@ func (a *app) vaultHostsBody(c *ui.Context, showInspector bool) {
 			ui.Text(c, m.VaultWelcomeTitle()).FontSize(20).FontWeight(600)
 			ui.Text(c, m.VaultWelcomeSub()).FontSize(13).TextColor(t.TextMuted).MaxWidth(420).TextAlign(ui.Center)
 			ui.Row(c).Gap(8).Padding(6, 0, 0, 0).Children(func() {
-				ui.Button(c.Key("importEmpty"), m.VaultImportSSH()).OnClick(a.startImport)
+				if a.caps().SSHConfigImport {
+					ui.Button(c.Key("importEmpty"), m.VaultImportSSH()).OnClick(a.startImport)
+				}
 				ui.PrimaryButton(c.Key("newEmpty"), m.VaultNewHost()).OnClick(a.newHost)
 			})
 		})

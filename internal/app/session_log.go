@@ -96,6 +96,9 @@ func (l *sessionLog) event(kind, value string) error {
 	return err
 }
 
+func (l *sessionLog) Resize(cols, rows int) { l.resize(cols, rows) }
+func (l *sessionLog) Output(p []byte)       { l.output(p) }
+
 func (l *sessionLog) resize(cols, rows int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

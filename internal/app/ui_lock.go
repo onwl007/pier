@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/argon2"
 
+	"mygoterm/internal/platform"
 	"mygoterm/internal/store"
-	"mygoterm/internal/touchid"
 )
 
 const lockKey = "app-lock:verifier:v1"
@@ -20,7 +20,7 @@ const lockHashSize = 32
 const verifierSize = lockSaltSize + lockHashSize
 
 type applicationLock struct {
-	biometric                          touchid.Authenticator
+	biometric                          platform.BiometricAuth
 	useTouchID                         bool
 	secrets                            store.Secrets
 	verifier                           []byte
@@ -32,9 +32,10 @@ func (a *app) readAppLock() {
 	l := &a.lock
 	l.locked, l.busy = true, true
 	secrets, bio := l.secrets, l.biometric
+	plat := a.platform()
 	go func() {
 		if bio == nil {
-			bio, _ = touchid.NewAuthenticator()
+			bio, _ = plat.Biometric()
 		}
 		if bio != nil {
 			if ok, err := bio.Available(); err != nil || !ok {

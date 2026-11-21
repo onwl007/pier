@@ -1,4 +1,4 @@
-//go:build darwin || linux
+//go:build (darwin && !ios) || (linux && !android)
 
 // The zsh startup shim is adapted from MyGo v0.9.1 so local shells keep
 // the prompt markers expected by the terminal plugin.
@@ -24,7 +24,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-package app
+package platform
 
 import (
 	"os"

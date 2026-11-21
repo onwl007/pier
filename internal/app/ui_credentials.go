@@ -192,7 +192,7 @@ func (a *app) credentialsView(c *ui.Context) {
 	}
 	ui.Modal(c, &d.open, func() {
 		ui.Column(c).Width(modalWidth(c, 480)).Gap(14).Children(func() {
-			sheetHeader(c, m.CredTitle(), m.CredSubtitle(keychainNameFor(m)))
+			sheetHeader(c, m.CredTitle(), m.CredSubtitle(a.keychainName(m)))
 			if d.err != "" {
 				ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
 			}

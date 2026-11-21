@@ -1,8 +1,6 @@
 package app
 
 import (
-	"runtime"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -103,13 +101,6 @@ func palette(t *ui.Theme) uiPalette {
 		accentSoft:   ui.RGBA(0, 122, 255, 0.11),
 		tertiary:     ui.Hex("#8E8E93"),
 	}
-}
-
-func modKey() string {
-	if runtime.GOOS == "darwin" {
-		return "⌘"
-	}
-	return "Ctrl+"
 }
 
 func dot(c *ui.Context, size float32, color ui.Color) ui.Element {

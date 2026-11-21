@@ -137,15 +137,20 @@ func (a *app) settingsView(c *ui.Context) {
 					})
 				})
 			})
+			caps := a.caps()
 			insetCard(c, m.SettingsSecSession(), func() {
 				ui.Form(c, func() {
-					ui.Field(c, m.SettingsLocalShell(), func() { ui.TextInput(c.Key("shell"), &d.draft.Shell).Placeholder(m.SettingsShellPlaceholder()) })
+					if caps.LocalShell {
+						ui.Field(c, m.SettingsLocalShell(), func() { ui.TextInput(c.Key("shell"), &d.draft.Shell).Placeholder(m.SettingsShellPlaceholder()) })
+					}
 					ui.Field(c, m.SettingsKeepAlive(), func() { ui.NumberInput(c.Key("keepAlive"), &d.keepAlive, 0, 86400, 1) }).Description(m.SettingsKeepAliveDesc())
 				})
 			})
 			insetCard(c, m.SettingsSecSecurity(), func() {
 				ui.Row(c).Gap(8).Wrap().Children(func() {
-					ui.Button(c, m.SettingsFolderSync()).OnClick(a.openFolderSync)
+					if caps.FolderSync {
+						ui.Button(c, m.SettingsFolderSync()).OnClick(a.openFolderSync)
+					}
 					ui.Button(c, m.SettingsAppLock()).Disabled(a.lock.busy).OnClick(func() {
 						d.open = false
 						a.lock.settings = true
