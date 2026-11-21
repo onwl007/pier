@@ -11,6 +11,7 @@ import (
 
 	"github.com/pkg/sftp"
 
+	"mygoterm/internal/sshx"
 	"mygoterm/internal/store"
 )
 
@@ -41,6 +42,8 @@ func TestShots(t *testing.T) {
 	_ = a.store.RecordConnection(ctx, api.ID)
 	_ = a.store.RecordConnection(ctx, bastion.ID)
 	_, _ = a.store.SaveForward(ctx, store.ForwardRule{HostID: api.ID, Direction: "Local", Listen: "127.0.0.1:5432", Destination: "db.internal:5432", AutoStart: true})
+	socksFwd, _ := a.store.SaveForward(ctx, store.ForwardRule{HostID: bastion.ID, Direction: "Dynamic", Listen: "127.0.0.1:1080", AutoStart: true})
+	_, _ = a.store.SaveForward(ctx, store.ForwardRule{HostID: api.ID, Direction: "Remote", Listen: "0.0.0.0:8080", Destination: "127.0.0.1:3000"})
 
 	a.reload()
 	a.expandedGroups = map[string]bool{prod.ID: true}
@@ -132,6 +135,16 @@ func TestShots(t *testing.T) {
 	tt.Frame()
 	save(t, tt.Image(), filepath.Join(dir, "zh-dark-form.png"))
 	a.form.open = false
+
+	// Standalone Port Forwards Manager screenshot (Chinese dark mode)
+	a.selectVaultSection("forwards")
+	a.forwardRuns = map[string]*activeForward{
+		socksFwd.ID: {cancel: func() {}, handle: &sshx.Forward{Address: "127.0.0.1:1080"}},
+	}
+	tt.Frame()
+	save(t, tt.Image(), filepath.Join(dir, "zh-dark-forwards-vault.png"))
+	a.forwardRuns = nil
+	a.selectVaultSection("")
 
 	// Enhanced SFTP dual-pane screenshots (Chinese & English dark mode + Chmod modal)
 	now := time.Now()

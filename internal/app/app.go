@@ -29,9 +29,10 @@ type tab struct {
 	split         *terminalSplit
 	pane          ui.Handle
 	log           *sessionLog
-	files         *fileBrowser
-	rules         []store.ForwardRule
-	forwards      map[string]*activeForward
+	files           *fileBrowser
+	rules           []store.ForwardRule
+	pendingForwards []string
+	forwards        map[string]*activeForward
 	local         bool
 	finding       bool
 	findText      string
@@ -109,6 +110,7 @@ type app struct {
 
 	forwardRuns   map[string]*activeForward
 	forwarding    forwardDialog
+	forwardFilter string
 	preferences   store.TerminalSettings
 	terminalTheme *terminal.Theme
 	settings      settingsDialog

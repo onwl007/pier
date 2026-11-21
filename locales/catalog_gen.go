@@ -3738,6 +3738,146 @@ func (msgs Messages) FwdNewBtn() string {
 	return Catalog.Format(msgs.locale, "fwdNewBtn", nil)
 }
 
+// FwdNewRuleTitle says "New port forward"
+// in the language the app shows.
+func FwdNewRuleTitle() string { return In(i18n.Locale()).FwdNewRuleTitle() }
+
+// FwdNewRuleTitle says "New port forward"
+// in the language of msgs.
+func (msgs Messages) FwdNewRuleTitle() string {
+	return Catalog.Format(msgs.locale, "fwdNewRuleTitle", nil)
+}
+
+// FwdEditRuleTitle says "Edit port forward"
+// in the language the app shows.
+func FwdEditRuleTitle() string { return In(i18n.Locale()).FwdEditRuleTitle() }
+
+// FwdEditRuleTitle says "Edit port forward"
+// in the language of msgs.
+func (msgs Messages) FwdEditRuleTitle() string {
+	return Catalog.Format(msgs.locale, "fwdEditRuleTitle", nil)
+}
+
+// FwdHostLabel says "Host"
+// in the language the app shows.
+func FwdHostLabel() string { return In(i18n.Locale()).FwdHostLabel() }
+
+// FwdHostLabel says "Host"
+// in the language of msgs.
+func (msgs Messages) FwdHostLabel() string {
+	return Catalog.Format(msgs.locale, "fwdHostLabel", nil)
+}
+
+// FwdErrChooseHost says "Choose a host for this rule."
+// in the language the app shows.
+func FwdErrChooseHost() string { return In(i18n.Locale()).FwdErrChooseHost() }
+
+// FwdErrChooseHost says "Choose a host for this rule."
+// in the language of msgs.
+func (msgs Messages) FwdErrChooseHost() string {
+	return Catalog.Format(msgs.locale, "fwdErrChooseHost", nil)
+}
+
+// FwdAddHostFirst says "Add a saved host before creating a port forward."
+// in the language the app shows.
+func FwdAddHostFirst() string { return In(i18n.Locale()).FwdAddHostFirst() }
+
+// FwdAddHostFirst says "Add a saved host before creating a port forward."
+// in the language of msgs.
+func (msgs Messages) FwdAddHostFirst() string {
+	return Catalog.Format(msgs.locale, "fwdAddHostFirst", nil)
+}
+
+// FwdFilterAll says "All"
+// in the language the app shows.
+func FwdFilterAll() string { return In(i18n.Locale()).FwdFilterAll() }
+
+// FwdFilterAll says "All"
+// in the language of msgs.
+func (msgs Messages) FwdFilterAll() string {
+	return Catalog.Format(msgs.locale, "fwdFilterAll", nil)
+}
+
+// FwdFilterActive says "Active"
+// in the language the app shows.
+func FwdFilterActive() string { return In(i18n.Locale()).FwdFilterActive() }
+
+// FwdFilterActive says "Active"
+// in the language of msgs.
+func (msgs Messages) FwdFilterActive() string {
+	return Catalog.Format(msgs.locale, "fwdFilterActive", nil)
+}
+
+// FwdStopAll says "Stop all"
+// in the language the app shows.
+func FwdStopAll() string { return In(i18n.Locale()).FwdStopAll() }
+
+// FwdStopAll says "Stop all"
+// in the language of msgs.
+func (msgs Messages) FwdStopAll() string {
+	return Catalog.Format(msgs.locale, "fwdStopAll", nil)
+}
+
+// FwdConnectStart says "Connect & Start"
+// in the language the app shows.
+func FwdConnectStart() string { return In(i18n.Locale()).FwdConnectStart() }
+
+// FwdConnectStart says "Connect & Start"
+// in the language of msgs.
+func (msgs Messages) FwdConnectStart() string {
+	return Catalog.Format(msgs.locale, "fwdConnectStart", nil)
+}
+
+// FwdCopyAddr says "Copy address"
+// in the language the app shows.
+func FwdCopyAddr() string { return In(i18n.Locale()).FwdCopyAddr() }
+
+// FwdCopyAddr says "Copy address"
+// in the language of msgs.
+func (msgs Messages) FwdCopyAddr() string {
+	return Catalog.Format(msgs.locale, "fwdCopyAddr", nil)
+}
+
+// FwdAddrCopied says "Copied {addr}"
+// in the language the app shows.
+func FwdAddrCopied(addr string) string { return In(i18n.Locale()).FwdAddrCopied(addr) }
+
+// FwdAddrCopied says "Copied {addr}"
+// in the language of msgs.
+func (msgs Messages) FwdAddrCopied(addr string) string {
+	return Catalog.Format(msgs.locale, "fwdAddrCopied", map[string]any{"addr": addr})
+}
+
+// FwdAutoBadge says "Auto"
+// in the language the app shows.
+func FwdAutoBadge() string { return In(i18n.Locale()).FwdAutoBadge() }
+
+// FwdAutoBadge says "Auto"
+// in the language of msgs.
+func (msgs Messages) FwdAutoBadge() string {
+	return Catalog.Format(msgs.locale, "fwdAutoBadge", nil)
+}
+
+// FwdActiveCount says "{count} active"
+// in the language the app shows.
+func FwdActiveCount(count int) string { return In(i18n.Locale()).FwdActiveCount(count) }
+
+// FwdActiveCount says "{count} active"
+// in the language of msgs.
+func (msgs Messages) FwdActiveCount(count int) string {
+	return Catalog.Format(msgs.locale, "fwdActiveCount", map[string]any{"count": count})
+}
+
+// FwdNoFilterMatch says "No port-forwarding rules match this filter."
+// in the language the app shows.
+func FwdNoFilterMatch() string { return In(i18n.Locale()).FwdNoFilterMatch() }
+
+// FwdNoFilterMatch says "No port-forwarding rules match this filter."
+// in the language of msgs.
+func (msgs Messages) FwdNoFilterMatch() string {
+	return Catalog.Format(msgs.locale, "fwdNoFilterMatch", nil)
+}
+
 // SftpConnectFirst says "Connect to an SSH host to browse its files."
 // in the language the app shows.
 func SftpConnectFirst() string { return In(i18n.Locale()).SftpConnectFirst() }

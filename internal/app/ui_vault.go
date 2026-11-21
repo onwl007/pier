@@ -1258,25 +1258,109 @@ func (a *app) vaultForwardsView(c *ui.Context) {
 	t := c.Theme()
 	p := palette(t)
 	m := a.msg(c)
+	services := c.Services()
+	activeCount := a.activeForwardCount()
+
+	hPad := float32(20)
+	if isCompact(c) {
+		hPad = 12
+	}
 
 	ui.Column(c.Key("vaultForwards")).Grow(1).Background(p.canvas).Children(func() {
-		ui.Row(c).Height(52).Padding(0, 20).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(10, hPad).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, m.SidebarPortForwards()).FontSize(16).FontWeight(600).SingleLine()
 				pill(c, fmt.Sprintf("%d", len(a.savedForwards)), t.Surface, t.TextMuted)
+				if activeCount > 0 {
+					pill(c, m.FwdActiveCount(activeCount), t.Success.Alpha(0.16), t.Success)
+				}
 			})
-			ui.Button(c.Key("doneFwdInline"), m.CommonDone()).OnClick(func() { a.selectVaultSection("") })
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				if activeCount > 0 {
+					ui.Button(c.Key("stopAllFwd"), m.FwdStopAll()).OnClick(a.stopAllForwards)
+				}
+				ui.PrimaryButton(c.Key("newFwdInline"), m.FwdNewBtn()).Disabled(len(a.hosts) == 0).OnClick(a.openNewForwardInVault)
+				ui.Button(c.Key("doneFwdInline"), m.CommonDone()).OnClick(func() { a.selectVaultSection("") })
+			})
 		})
-		ui.Scroll(c.Key("fwdOverviewScroll")).Grow(1).Padding(4, 20, 20, 20).Children(func() {
+
+		// Filter strip: All / Active / Local / Remote / Dynamic
+		ui.Row(c.Key("fwdFilters")).Padding(0, hPad, 10, hPad).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+			for _, fopt := range []struct {
+				id, label string
+			}{
+				{"", m.FwdFilterAll()},
+				{"active", m.FwdFilterActive()},
+				{"Local", m.FwdDirLocal()},
+				{"Remote", m.FwdDirRemote()},
+				{"Dynamic", m.FwdDirDynamic()},
+			} {
+				sel := a.forwardFilter == fopt.id
+				chip := ui.ButtonBase(c.Key("fwdFilt-"+fopt.id)).Label("Filter " + fopt.label).Height(26).Padding(0, 10).Radius(13).Center()
+				fg := t.TextMuted
+				switch {
+				case sel:
+					chip.Background(p.accentSoft).Border(1, t.Accent.Alpha(0.45))
+					fg = t.Accent
+				case chip.Hovered():
+					chip.Background(p.hover).Border(1, p.borderStrong)
+				default:
+					chip.Background(p.elevated).Border(1, p.border)
+				}
+				chip.Children(func() {
+					ui.Text(c, fopt.label).FontSize(11.5).FontWeight(500).TextColor(fg).SingleLine()
+				})
+				chip.OnClick(func() { a.forwardFilter = fopt.id })
+			}
+		})
+
+		var filtered []store.ForwardRule
+		q := strings.ToLower(strings.TrimSpace(a.query))
+		for _, rule := range a.savedForwards {
+			f := a.forwardRuns[rule.ID]
+			running := f != nil && f.cancel != nil
+			switch a.forwardFilter {
+			case "active":
+				if !running {
+					continue
+				}
+			case "Local", "Remote", "Dynamic":
+				if rule.Direction != a.forwardFilter {
+					continue
+				}
+			}
+			if q != "" {
+				hostTitle := ""
+				if h, ok := a.hostByID(rule.HostID); ok {
+					hostTitle = h.Title()
+				}
+				hay := strings.ToLower(hostTitle + " " + rule.Listen + " " + rule.Destination + " " + rule.Direction)
+				if !strings.Contains(hay, q) {
+					continue
+				}
+			}
+			filtered = append(filtered, rule)
+		}
+
+		ui.Scroll(c.Key("fwdOverviewScroll")).Grow(1).Padding(4, hPad, 20, hPad).Children(func() {
 			if len(a.savedForwards) == 0 {
-				ui.Column(c).Padding(36).Center().Gap(8).Children(func() {
+				ui.Column(c).Padding(36).Center().Gap(10).Children(func() {
 					ui.Text(c, m.FwdEmptyVaultTitle()).FontSize(14).FontWeight(500)
-					ui.Text(c, m.FwdEmptyVaultSub()).FontSize(12).TextColor(t.TextMuted)
+					ui.Text(c, m.FwdEmptyVaultSub()).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.Center)
+					if len(a.hosts) > 0 {
+						ui.PrimaryButton(c.Key("newFwdEmpty"), m.FwdNewBtn()).OnClick(a.openNewForwardInVault)
+					}
+				})
+				return
+			}
+			if len(filtered) == 0 {
+				ui.Column(c).Padding(28).Center().Gap(8).Children(func() {
+					ui.Text(c, m.FwdNoFilterMatch()).FontSize(13).TextColor(t.TextMuted)
 				})
 				return
 			}
 			ui.Column(c).Gap(8).Children(func() {
-				for _, rule := range a.savedForwards {
+				for _, rule := range filtered {
 					f := a.forwardRuns[rule.ID]
 					running := f != nil && f.cancel != nil
 					hostName := rule.HostID
@@ -1285,29 +1369,58 @@ func (a *app) vaultForwardsView(c *ui.Context) {
 					if h, ok := a.hostByID(rule.HostID); ok {
 						hostName, host, hasHost = h.Title(), h, true
 					}
+					copyAddr := rule.Listen
+					if running && f.handle != nil {
+						copyAddr = f.handle.Address
+					}
 					spec := rule.Listen + " → " + rule.Destination
 					if rule.Direction == "Dynamic" {
 						spec = rule.Listen + " (SOCKS5)"
 					}
 					badge := "-" + rule.Direction[:1]
-					ui.Row(c.Key("fwdCard-"+rule.ID)).Padding(11, 14).Gap(12).Radius(9).Background(p.elevated).Border(1, p.border).AlignItems(ui.Center).Children(func() {
-						monoPill(c, badge, p.accentSoft, t.Accent)
-						ui.Column(c).Grow(1).Gap(2).Children(func() {
-							ui.Text(c, hostName).FontSize(13).FontWeight(600).SingleLine()
-							ui.Text(c, spec).Font("monospace").FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-						})
-						if running {
-							lbl := m.FwdStatusStarting()
-							if f.handle != nil {
-								lbl = m.FwdStatusListeningShort(f.handle.Address)
+					connTab := a.connectedTabForHost(rule.HostID)
+
+					ui.Column(c.Key("fwdCard-"+rule.ID)).Padding(12, 14).Gap(8).Radius(9).Background(p.elevated).Border(1, p.border).Children(func() {
+						ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+							monoPill(c, badge, p.accentSoft, t.Accent)
+							ui.Column(c).Grow(1).Gap(2).Children(func() {
+								ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+									ui.Text(c, hostName).FontSize(13.5).FontWeight(600).SingleLine()
+									if rule.AutoStart {
+										pill(c, m.FwdAutoBadge(), t.Surface, t.TextMuted)
+									}
+								})
+								ui.Text(c, spec).Font("monospace").FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+							})
+							if running {
+								lbl := m.FwdStatusStarting()
+								if f.handle != nil {
+									lbl = m.FwdStatusListeningShort(f.handle.Address)
+								}
+								pill(c, lbl, t.Success.Alpha(0.16), t.Success)
+							} else {
+								pill(c, m.FwdStatusIdle(), t.Surface, p.tertiary)
 							}
-							pill(c, lbl, t.Success.Alpha(0.16), t.Success)
-						} else {
-							pill(c, m.FwdStatusIdle(), t.Surface, p.tertiary)
+						})
+						if f != nil && f.err != "" {
+							ui.Text(c, f.err).FontSize(11.5).TextColor(t.Danger)
 						}
-						if hasHost && !running {
-							ui.Button(c.Key("connFwd-"+rule.ID), m.CommonConnect()).OnClick(func() { a.connect(host) })
-						}
+						ui.Row(c).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+							switch {
+							case running:
+								ui.Button(c.Key("stopFwd-"+rule.ID), m.CommonStop()).OnClick(func() { f.stop() })
+							case connTab != nil:
+								ui.PrimaryButton(c.Key("startFwd-"+rule.ID), m.CommonStart()).OnClick(func() { a.startForward(connTab, rule) })
+							case hasHost:
+								ui.Button(c.Key("connFwd-"+rule.ID), m.FwdConnectStart()).OnClick(func() { a.connectAndStartForward(host, rule.ID) })
+							}
+							ui.Button(c.Key("copyFwd-"+rule.ID), m.FwdCopyAddr()).OnClick(func() {
+								services.WriteClipboard(copyAddr)
+								a.toast = m.FwdAddrCopied(copyAddr)
+							})
+							ui.Button(c.Key("editFwd-"+rule.ID), m.CommonEdit()).OnClick(func() { a.openEditForwardInVault(rule) })
+							ui.Button(c.Key("delFwd-"+rule.ID), m.CommonDelete()).OnClick(func() { a.deleteForward(rule) })
+						})
 					})
 				}
 			})

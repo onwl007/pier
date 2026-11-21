@@ -20,8 +20,10 @@ type activeForward struct {
 }
 type forwardDialog struct {
 	open, editing  bool
+	standalone     bool
 	tab            *tab
 	draft          store.ForwardRule
+	hostLabel      string
 	directionLabel string
 	err            string
 }
@@ -36,10 +38,11 @@ func (a *app) loadForwards(t *tab) {
 		t.rules = rules
 	}
 	for _, rule := range t.rules {
-		if rule.AutoStart {
+		if rule.AutoStart || slices.Contains(t.pendingForwards, rule.ID) {
 			a.startForward(t, rule)
 		}
 	}
+	t.pendingForwards = nil
 }
 
 // A saved auto-start rule has one listener per host, even when several
@@ -134,6 +137,114 @@ func (f *activeForward) stop() {
 	}
 }
 
+func (a *app) forwardHostOptions() ([]string, map[string]string) {
+	labels := make([]string, 0, len(a.hosts))
+	ids := make(map[string]string, len(a.hosts))
+	for _, h := range a.hosts {
+		label := h.Title()
+		if t := h.Target(); t != label {
+			label += " (" + t + ")"
+		}
+		for _, exists := ids[label]; exists; _, exists = ids[label] {
+			label += " "
+		}
+		labels = append(labels, label)
+		ids[label] = h.ID
+	}
+	return labels, ids
+}
+
+func (a *app) forwardHostLabel(hostID string) string {
+	labels, ids := a.forwardHostOptions()
+	for _, l := range labels {
+		if ids[l] == hostID {
+			return l
+		}
+	}
+	if len(labels) > 0 {
+		return labels[0]
+	}
+	return ""
+}
+
+func (a *app) connectedTabForHost(hostID string) *tab {
+	if hostID == "" {
+		return nil
+	}
+	for _, tb := range a.tabs {
+		if tb.host.ID == hostID && tb.sess != nil && tb.state == tabConnected {
+			return tb
+		}
+	}
+	return nil
+}
+
+func (a *app) connectAndStartForward(h store.Host, ruleID string) {
+	if tb := a.connectedTabForHost(h.ID); tb != nil {
+		for _, r := range a.savedForwards {
+			if r.ID == ruleID {
+				a.startForward(tb, r)
+				return
+			}
+		}
+	}
+	tb := a.newTab()
+	tb.host = h
+	if ruleID != "" {
+		tb.pendingForwards = []string{ruleID}
+	}
+	a.dial(tb)
+}
+
+func (a *app) stopAllForwards() {
+	for _, f := range a.forwardRuns {
+		f.stop()
+	}
+}
+
+func (a *app) openNewForwardInVault() {
+	m := a.msg(nil)
+	if a.store == nil {
+		a.toast = m.CommonDbNotOpen()
+		return
+	}
+	if len(a.hosts) == 0 {
+		a.toast = m.FwdAddHostFirst()
+		return
+	}
+	hostID := a.hosts[0].ID
+	if a.selected != "" {
+		if _, ok := a.hostByID(a.selected); ok {
+			hostID = a.selected
+		}
+	}
+	draft := store.ForwardRule{HostID: hostID, Direction: "Local", Listen: "127.0.0.1:0"}
+	a.forwarding = forwardDialog{
+		open:           true,
+		editing:        true,
+		standalone:     true,
+		draft:          draft,
+		hostLabel:      a.forwardHostLabel(hostID),
+		directionLabel: directionLabel(m, draft.Direction),
+	}
+}
+
+func (a *app) openEditForwardInVault(rule store.ForwardRule) {
+	m := a.msg(nil)
+	if a.store == nil {
+		a.toast = m.CommonDbNotOpen()
+		return
+	}
+	a.forwarding = forwardDialog{
+		open:           true,
+		editing:        true,
+		standalone:     true,
+		draft:          rule,
+		hostLabel:      a.forwardHostLabel(rule.HostID),
+		directionLabel: directionLabel(m, rule.Direction),
+	}
+}
+
 func (a *app) openForwards() {
 	if a.active < 0 || a.active >= len(a.tabs) || a.tabs[a.active].sess == nil || a.tabs[a.active].state != tabConnected {
 		a.toast = a.msg(nil).FwdConnectFirst()
@@ -146,6 +257,14 @@ func (a *app) saveForward() {
 	d := &a.forwarding
 	m := a.msg(nil)
 	r := d.draft
+	if d.standalone {
+		_, hostIDs := a.forwardHostOptions()
+		r.HostID = hostIDs[d.hostLabel]
+		if r.HostID == "" {
+			d.err = m.FwdErrChooseHost()
+			return
+		}
+	}
 	if d.directionLabel != "" {
 		r.Direction = directionFromLabel(m, d.directionLabel)
 	}
@@ -183,7 +302,16 @@ func (a *app) saveForward() {
 	}
 	d.editing = false
 	d.err = ""
-	a.startForward(d.tab, r)
+	if d.standalone {
+		d.open = false
+		if tb := a.connectedTabForHost(r.HostID); tb != nil && r.AutoStart {
+			a.startForward(tb, r)
+		}
+		return
+	}
+	if d.tab != nil {
+		a.startForward(d.tab, r)
+	}
 }
 
 func (a *app) deleteForward(r store.ForwardRule) {
@@ -210,9 +338,18 @@ func (a *app) forwardsView(c *ui.Context) {
 	t := c.Theme()
 	p := palette(t)
 	m := a.msg(c)
+	services := c.Services()
 	ui.Modal(c, &d.open, func() {
 		ui.Column(c).Width(modalWidth(c, 520)).Gap(14).Children(func() {
-			sheetHeader(c, m.FwdModalTitle(d.tab.host.Title()), m.FwdModalSub())
+			title := m.FwdNewRuleTitle()
+			if d.standalone {
+				if d.draft.ID != "" {
+					title = m.FwdEditRuleTitle()
+				}
+			} else if d.tab != nil {
+				title = m.FwdModalTitle(d.tab.host.Title())
+			}
+			sheetHeader(c, title, m.FwdModalSub())
 			if d.err != "" {
 				ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
 			}
@@ -222,24 +359,46 @@ func (a *app) forwardsView(c *ui.Context) {
 				}
 				insetCard(c, m.FwdSecRule(), func() {
 					ui.Form(c, func() {
+						if d.standalone {
+							hostOpts, _ := a.forwardHostOptions()
+							if d.hostLabel == "" && len(hostOpts) > 0 {
+								d.hostLabel = hostOpts[0]
+							}
+							ui.Field(c, m.FwdHostLabel(), func() {
+								ui.Select(c.Key("fwdHost"), &d.hostLabel, hostOpts)
+							})
+						}
 						ui.Field(c, m.FwdDirection(), func() {
-							ui.Select(c, &d.directionLabel, directionLabels(m)).OnChange(func() {
+							ui.Select(c.Key("fwdDir"), &d.directionLabel, directionLabels(m)).OnChange(func() {
 								d.draft.Direction = directionFromLabel(m, d.directionLabel)
 							})
 						})
-						ui.Field(c, m.FwdListenAddr(), func() { ui.TextInput(c, &d.draft.Listen).Label(m.FwdListenAddr()) })
+						ui.Field(c, m.FwdListenAddr(), func() { ui.TextInput(c.Key("fwdListen"), &d.draft.Listen).Label(m.FwdListenAddr()) })
 						if d.draft.Direction != "Dynamic" {
-							ui.Field(c, m.FwdDestination(), func() { ui.TextInput(c, &d.draft.Destination).Label(m.FwdDestination()).Placeholder("127.0.0.1:5432") })
+							ui.Field(c, m.FwdDestination(), func() { ui.TextInput(c.Key("fwdDest"), &d.draft.Destination).Label(m.FwdDestination()).Placeholder("127.0.0.1:5432") })
 						}
-						if d.draft.HostID != "" {
-							ui.Checkbox(c, &d.draft.AutoStart, m.FwdAutoStart())
+						if d.draft.HostID != "" || d.standalone {
+							ui.Checkbox(c.Key("fwdAuto"), &d.draft.AutoStart, m.FwdAutoStart())
 						}
 					})
 				})
 				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-					ui.Button(c, m.CommonCancel()).OnClick(func() { d.editing = false; d.err = "" })
-					ui.PrimaryButton(c, m.FwdSaveStart()).OnClick(a.saveForward)
+					ui.Button(c, m.CommonCancel()).OnClick(func() {
+						d.editing = false
+						d.err = ""
+						if d.standalone {
+							d.open = false
+						}
+					})
+					action := m.FwdSaveStart()
+					if d.standalone {
+						action = m.CommonSave()
+					}
+					ui.PrimaryButton(c, action).OnClick(a.saveForward)
 				})
+				return
+			}
+			if d.tab == nil {
 				return
 			}
 			ui.Scroll(c).MaxHeight(300).Children(func() {
@@ -251,10 +410,12 @@ func (a *app) forwardsView(c *ui.Context) {
 						status := m.FwdStatusStopped()
 						statusColor := t.TextMuted
 						f := a.forwardRuns[rule.ID]
+						copyAddr := rule.Listen
 						if f != nil && f.cancel != nil {
 							status = m.FwdStatusStarting()
 							statusColor = t.Warning
 							if f.handle != nil {
+								copyAddr = f.handle.Address
 								status = m.FwdStatusListening(f.handle.Address)
 								statusColor = t.Success
 							}
@@ -276,12 +437,16 @@ func (a *app) forwardsView(c *ui.Context) {
 							if f != nil && f.err != "" {
 								ui.Text(c, f.err).FontSize(11.5).TextColor(t.Danger)
 							}
-							ui.Row(c).Gap(6).Children(func() {
+							ui.Row(c).Gap(6).Wrap().Children(func() {
 								if f != nil && f.cancel != nil {
 									ui.Button(c, m.CommonStop()).OnClick(func() { f.stop() })
 								} else {
 									ui.Button(c, m.CommonStart()).Disabled(d.tab.state != tabConnected).OnClick(func() { a.startForward(d.tab, rule) })
 								}
+								ui.Button(c, m.FwdCopyAddr()).OnClick(func() {
+									services.WriteClipboard(copyAddr)
+									a.toast = m.FwdAddrCopied(copyAddr)
+								})
 								ui.Button(c, m.CommonEdit()).OnClick(func() {
 									d.editing = true
 									d.draft = rule
