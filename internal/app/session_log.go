@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
-	"mygoterm/internal/sshx"
+	"pier/internal/sshx"
 )
 
 // sessionLog captures the output stream before Ghostty interprets it.
@@ -191,7 +191,7 @@ func (a *app) logControls(c *ui.Context, t *tab) {
 	toolbarChip(c, "startLog", m.LogStartBtn(), m.LogStartBtn(), m.LogStartTip(),
 		"record.circle", iconRecord, false, th.TextMuted, func() {
 			dir, _ := os.UserHomeDir()
-			a.logging = &logDialog{open: true, tab: t, log: t.log, path: filepath.Join(dir, time.Now().Format("MyGoTerm-20060102-150405.log"))}
+			a.logging = &logDialog{open: true, tab: t, log: t.log, path: filepath.Join(dir, time.Now().Format("Pier-20060102-150405.log"))}
 		})
 }
 

@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
-	"mygoterm/internal/store"
+	"pier/internal/store"
 )
 
 func (a *app) view(c *ui.Context) {

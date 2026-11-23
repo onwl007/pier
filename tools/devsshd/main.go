@@ -1,4 +1,4 @@
-// Devsshd is a throwaway SSH server for trying MyGoTerm by hand or from
+// Devsshd is a throwaway SSH server for trying Pier by hand or from
 // end-to-end tests: it listens on 127.0.0.1 only, takes one test password,
 // and runs a real shell in a pseudo-terminal, with window changes. It can
 // be a jump host too, forwarding connections to other loopback ports.

@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mygoterm/internal/platform"
-	"mygoterm/internal/store"
+	"pier/internal/platform"
+	"pier/internal/store"
 )
 
 // Run starts the desktop shell (macOS, Windows, Linux) and returns when it quits.

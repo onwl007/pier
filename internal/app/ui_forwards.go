@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygoterm/internal/sshx"
-	"mygoterm/internal/store"
+	"pier/internal/sshx"
+	"pier/internal/store"
 )
 
 type activeForward struct {

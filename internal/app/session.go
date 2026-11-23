@@ -13,9 +13,9 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"golang.org/x/crypto/ssh"
 
-	"mygoterm/internal/sshx"
-	"mygoterm/internal/store"
-	"mygoterm/locales"
+	"pier/internal/sshx"
+	"pier/internal/store"
+	"pier/locales"
 )
 
 // connect opens a new tab connecting to h, and shows it.

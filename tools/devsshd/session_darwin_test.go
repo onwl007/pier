@@ -12,7 +12,7 @@ import (
 
 	"github.com/egoist/mygo/plugins/terminal"
 	"golang.org/x/crypto/ssh"
-	"mygoterm/internal/sshx"
+	"pier/internal/sshx"
 )
 
 // Exercise real full-screen programs through the same SSH and Ghostty
@@ -24,7 +24,7 @@ func TestRemoteInteractivePrograms(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("SSH_AUTH_SOCK", "")
-	t.Setenv("MYGOTERM_KNOWN_HOSTS", filepath.Join(home, "known_hosts"))
+	t.Setenv("PIER_KNOWN_HOSTS", filepath.Join(home, "known_hosts"))
 	cfg := &ssh.ServerConfig{PasswordCallback: func(_ ssh.ConnMetadata, pw []byte) (*ssh.Permissions, error) {
 		if string(pw) == "test" {
 			return nil, nil
@@ -75,10 +75,10 @@ func TestRemoteInteractivePrograms(t *testing.T) {
 	waitText("top-exited")
 	term.Send([]byte("/usr/bin/vim -Nu NONE -i NONE -n acceptance.txt; printf 'saved='; cat acceptance.txt\r"))
 	waitText("acceptance.txt")
-	term.Send([]byte("iMyGoTerm PTY test"))
-	waitText("MyGoTerm PTY test")
+	term.Send([]byte("iPier PTY test"))
+	waitText("Pier PTY test")
 	term.Send([]byte("\x1b:wq\r"))
-	waitText("saved=MyGoTerm PTY test")
+	waitText("saved=Pier PTY test")
 	term.Close()
 	select {
 	case <-disconnected:

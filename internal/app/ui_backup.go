@@ -36,9 +36,9 @@ func (a *app) chooseBackup(d *backupDialog) {
 	go func() {
 		var path string
 		var err error
-		filters := []mygo.FileFilter{{Name: filterName, Extensions: []string{"mgtbackup"}}}
+		filters := []mygo.FileFilter{{Name: filterName, Extensions: []string{"pierbackup"}}}
 		if mode == 0 {
-			path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: win, Title: saveTitle, DefaultPath: "MyGoTerm.mgtbackup", Filters: filters})
+			path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: win, Title: saveTitle, DefaultPath: "Pier.pierbackup", Filters: filters})
 		} else {
 			var paths []string
 			paths, err = mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: openTitle, Filters: filters})

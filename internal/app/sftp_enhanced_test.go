@@ -12,7 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/pkg/sftp"
 
-	"mygoterm/internal/store"
+	"pier/internal/store"
 )
 
 type pipeSFTPRWC struct {

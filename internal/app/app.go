@@ -1,4 +1,4 @@
-// Package app is MyGoTerm's state and its native UI.
+// Package app is Pier's state and its native UI.
 package app
 
 import (
@@ -10,9 +10,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/pkg/sftp"
 
-	"mygoterm/internal/platform"
-	"mygoterm/internal/sshx"
-	"mygoterm/internal/store"
+	"pier/internal/platform"
+	"pier/internal/sshx"
+	"pier/internal/store"
 )
 
 type tabState int

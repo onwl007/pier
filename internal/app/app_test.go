@@ -21,8 +21,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 
-	"mygoterm/internal/sshx"
-	"mygoterm/internal/store"
+	"pier/internal/sshx"
+	"pier/internal/store"
 )
 
 type memSecrets map[string][]byte
@@ -369,7 +369,7 @@ Host orb
 	}
 	(<-done)()
 	tt.Frame()
-	if !tt.HasText("Already added") || !tt.HasText("Uses ProxyCommand, which MyGoTerm cannot run") {
+	if !tt.HasText("Already added") || !tt.HasText("Uses ProxyCommand, which Pier cannot run") {
 		t.Fatalf("texts %q", tt.Texts())
 	}
 	if err := tt.Click("Import 2 Hosts"); err != nil {
@@ -598,7 +598,7 @@ func TestTerminalSplit(t *testing.T) {
 	if top.H < 100 || bottom.H < 100 || top.Y+top.H > bottom.Y+1 {
 		t.Fatal("stacked layout", top, bottom)
 	}
-	if dir := os.Getenv("MGT_FRAMES"); dir != "" {
+	if dir := os.Getenv("PIER_FRAMES"); dir != "" {
 		save(t, tt.Image(), filepath.Join(dir, "terminal-split.png"))
 	}
 	command("Unsplit")
@@ -886,7 +886,7 @@ func TestReconnectAfterTransportLoss(t *testing.T) {
 	click("Stop")
 	click("Start")
 	until(func() bool { return a.forwardRuns[rule.ID].handle != nil })
-	if dir := os.Getenv("MGT_FRAMES"); dir != "" {
+	if dir := os.Getenv("PIER_FRAMES"); dir != "" {
 		save(t, tt.Image(), filepath.Join(dir, "forwards.png"))
 	}
 	click("Done")
@@ -1092,7 +1092,7 @@ func TestGroupEditorAndHostAssignment(t *testing.T) {
 	if !tt.HasText("Engineering / API") || !tt.HasText("deploy@api.internal") {
 		t.Fatalf("host details %q", tt.Texts())
 	}
-	if dir := os.Getenv("MGT_FRAMES"); dir != "" {
+	if dir := os.Getenv("PIER_FRAMES"); dir != "" {
 		save(t, tt.Image(), filepath.Join(dir, "grouped-host.png"))
 	}
 	a.query = "DATABASE"
@@ -1143,7 +1143,7 @@ func TestCredentialLibraryUI(t *testing.T) {
 	click("Password")
 	click("Key · Laptop")
 	finish()
-	if dir := os.Getenv("MGT_FRAMES"); dir != "" {
+	if dir := os.Getenv("PIER_FRAMES"); dir != "" {
 		save(t, tt.Image(), filepath.Join(dir, "credentials.png"))
 	}
 	click("Done")
@@ -1170,7 +1170,7 @@ func TestBackupDialog(t *testing.T) {
 	a, tt := newTestApp(t)
 	posted := make(chan func(), 4)
 	a.postFn = func(f func()) { posted <- f }
-	path := filepath.Join(t.TempDir(), "portable.mgtbackup")
+	path := filepath.Join(t.TempDir(), "portable.pierbackup")
 	h, err := a.store.Save(t.Context(), store.Host{Address: "backup.test"})
 	if err != nil {
 		t.Fatal(err)
@@ -1202,7 +1202,7 @@ func TestBackupDialog(t *testing.T) {
 	}
 	click("Confirm password")
 	tt.Type("demo password")
-	if dir := os.Getenv("MGT_FRAMES"); dir != "" {
+	if dir := os.Getenv("PIER_FRAMES"); dir != "" {
 		save(t, tt.Image(), filepath.Join(dir, "backup.png"))
 	}
 	click("Export backup")
@@ -1269,10 +1269,10 @@ func TestAppLock(t *testing.T) {
 		t.Fatal("missing or invalid lock verifier", err)
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
-	if !tt.HasText("MyGoTerm is locked") || tt.HasText("Hosts") {
+	if !tt.HasText("Pier is locked") || tt.HasText("Hosts") {
 		t.Fatal(tt.Texts())
 	}
-	if dir := os.Getenv("MGT_FRAMES"); dir != "" {
+	if dir := os.Getenv("PIER_FRAMES"); dir != "" {
 		save(t, tt.Image(), filepath.Join(dir, "lock-screen.png"))
 	}
 	tt.Key(ui.Cmd, ui.KeyN)
@@ -1447,7 +1447,7 @@ func TestBroadcastInput(t *testing.T) {
 			t.Fatalf("shell %d received %q, want %q", i, got, want)
 		}
 	}
-	if dir := os.Getenv("MGT_FRAMES"); dir != "" {
+	if dir := os.Getenv("PIER_FRAMES"); dir != "" {
 		save(t, tt.Image(), filepath.Join(dir, "broadcast.png"))
 	}
 	a.closeTab(2)

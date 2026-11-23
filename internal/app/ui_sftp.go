@@ -21,8 +21,8 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/pkg/sftp"
 
-	"mygoterm/internal/sshx"
-	"mygoterm/locales"
+	"pier/internal/sshx"
+	"pier/locales"
 )
 
 type sftpSortField int

@@ -11,15 +11,15 @@ import (
 
 	"github.com/pkg/sftp"
 
-	"mygoterm/internal/sshx"
-	"mygoterm/internal/store"
+	"pier/internal/sshx"
+	"pier/internal/store"
 )
 
-// Saves PNGs of the window into $MGT_FRAMES, to look at; skipped otherwise.
+// Saves PNGs of the window into $PIER_FRAMES, to look at; skipped otherwise.
 func TestShots(t *testing.T) {
-	dir := os.Getenv("MGT_FRAMES")
+	dir := os.Getenv("PIER_FRAMES")
 	if dir == "" {
-		t.Skip("MGT_FRAMES not set")
+		t.Skip("PIER_FRAMES not set")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

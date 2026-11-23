@@ -1,11 +1,11 @@
-// MyGoTerm is an SSH client in MyGo's native UI.
+// Pier is an SSH client in MyGo's native UI.
 package main
 
 import (
 	"log"
 
-	"mygoterm/internal/app"
-	"mygoterm/internal/platform"
+	"pier/internal/app"
+	"pier/internal/platform"
 )
 
 func main() {

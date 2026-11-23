@@ -1,4 +1,4 @@
-# MyGoTerm
+# Pier
 
 - Before writing or changing Go code, use the project skill `use-modern-go`
   (`.agents/skills/use-modern-go`): run its `list` for the file you edit and

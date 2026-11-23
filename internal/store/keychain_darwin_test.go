@@ -20,7 +20,7 @@ import (
 // Only access items under a unique service name for this invocation.
 func TestMacKeychainLargePrivateKey(t *testing.T) {
 	ctx := t.Context()
-	service := mygo.Secrets.Service("dev.mygoterm.test." + uuid.New().String())
+	service := mygo.Secrets.Service("dev.pier.test." + uuid.New().String())
 	path := filepath.Join(t.TempDir(), "hosts.db")
 	s, err := OpenAt(ctx, path, service)
 	if err != nil {
@@ -72,7 +72,7 @@ func TestMacKeychainLargePrivateKey(t *testing.T) {
 	if reopened.Secret(host.ID) != password {
 		t.Fatal("host password missing after reopening")
 	}
-	backup := filepath.Join(t.TempDir(), "large-key.mgtbackup")
+	backup := filepath.Join(t.TempDir(), "large-key.pierbackup")
 	if err := reopened.ExportBackup(ctx, backup, password); err != nil {
 		t.Fatal(err)
 	}

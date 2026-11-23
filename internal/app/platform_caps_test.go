@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
-	"mygoterm/internal/platform"
-	"mygoterm/internal/store"
+	"pier/internal/platform"
+	"pier/internal/store"
 )
 
 type fakePlatform struct {

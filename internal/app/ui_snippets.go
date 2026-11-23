@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
-	"mygoterm/internal/store"
+	"pier/internal/store"
 )
 
 type snippetDialog struct {

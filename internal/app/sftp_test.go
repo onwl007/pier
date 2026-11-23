@@ -15,8 +15,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
-	"mygoterm/internal/sshx"
-	"mygoterm/internal/store"
+	"pier/internal/sshx"
+	"pier/internal/store"
 )
 
 func TestFilesAndEditor(t *testing.T) {
@@ -162,7 +162,7 @@ func TestFilesAndEditor(t *testing.T) {
 		t.Fatal(tab.files.err)
 	}
 	click("Close editor")
-	if dir := os.Getenv("MGT_FRAMES"); dir != "" {
+	if dir := os.Getenv("PIER_FRAMES"); dir != "" {
 		save(t, tt.Image(), filepath.Join(dir, "editor.png"))
 	}
 	click("Discard")
@@ -174,7 +174,7 @@ func TestFilesAndEditor(t *testing.T) {
 	click("Replace")
 	idle()
 	checkFile(src, "external")
-	if dir := os.Getenv("MGT_FRAMES"); dir != "" {
+	if dir := os.Getenv("PIER_FRAMES"); dir != "" {
 		save(t, tt.Image(), filepath.Join(dir, "sftp.png"))
 	}
 	click("Terminal")

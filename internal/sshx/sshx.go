@@ -357,9 +357,9 @@ var knownHostsMu sync.Mutex
 
 // KnownHostsPath returns the known_hosts file, ~/.ssh/known_hosts, shared
 // with OpenSSH; a variable for tests.
-// $MYGOTERM_KNOWN_HOSTS names another file, for end-to-end tests.
+// $PIER_KNOWN_HOSTS names another file, for end-to-end tests.
 var KnownHostsPath = func() string {
-	if p := os.Getenv("MYGOTERM_KNOWN_HOSTS"); p != "" {
+	if p := os.Getenv("PIER_KNOWN_HOSTS"); p != "" {
 		return p
 	}
 	return expandHome("~/.ssh/known_hosts")

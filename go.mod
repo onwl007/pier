@@ -1,4 +1,4 @@
-module mygoterm
+module pier
 
 go 1.27.3
 

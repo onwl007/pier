@@ -2,7 +2,7 @@
 
 package platform
 
-import "mygoterm/internal/touchid"
+import "pier/internal/touchid"
 
 func newBiometricAuth() (BiometricAuth, error) {
 	return touchid.NewAuthenticator()

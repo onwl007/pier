@@ -118,7 +118,7 @@ func WriteRemote(ctx context.Context, c *sftp.Client, destination string, src io
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	tmp := path.Join(path.Dir(destination), ".mygoterm-"+uuid.New().String()+".part")
+	tmp := path.Join(path.Dir(destination), ".pier-"+uuid.New().String()+".part")
 	f, err := c.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY)
 	if err != nil {
 		return err
@@ -192,7 +192,7 @@ func DownloadFile(ctx context.Context, c *sftp.Client, source, destination strin
 	if !info.Mode().IsRegular() {
 		return errors.New("select a regular file")
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(destination), ".mygoterm-*.part")
+	tmp, err := os.CreateTemp(filepath.Dir(destination), ".pier-*.part")
 	if err != nil {
 		return err
 	}

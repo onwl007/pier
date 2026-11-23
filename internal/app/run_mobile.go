@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mygoterm/internal/platform"
-	"mygoterm/internal/store"
+	"pier/internal/platform"
+	"pier/internal/store"
 )
 
 // Run starts the mobile shell (iOS, Android) and returns when it exits.

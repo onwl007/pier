@@ -4,8 +4,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mygoterm/internal/platform"
-	"mygoterm/locales"
+	"pier/internal/platform"
+	"pier/locales"
 )
 
 func (a *app) msg(c *ui.Context) locales.Messages {

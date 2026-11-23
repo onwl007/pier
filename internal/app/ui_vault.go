@@ -10,8 +10,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygoterm/internal/sshx"
-	"mygoterm/internal/store"
+	"pier/internal/sshx"
+	"pier/internal/store"
 )
 
 const (
@@ -165,7 +165,7 @@ func (a *app) sidebar(c *ui.Context) {
 		topLeftPad := max(bar.Left+6, 12)
 		ui.Row(c.Key("sidebarTop")).Height(topH).Padding(0, 8, 0, topLeftPad).AlignItems(ui.Center).DragWindow().Children(func() {
 			if bar.Left == 0 {
-				ui.Text(c, "MyGoTerm").FontSize(12.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, "Pier").FontSize(12.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 			}
 			ui.Spacer(c)
 			ghostIconButton(c, "hideSidebar", m.SidebarHide(), m.SidebarHideTip(a.modKey()),

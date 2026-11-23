@@ -874,11 +874,11 @@ func (msgs Messages) VaultNewHostTip(mod string) string {
 	return Catalog.Format(msgs.locale, "vaultNewHostTip", map[string]any{"mod": mod})
 }
 
-// VaultWelcomeTitle says "Welcome to MyGoTerm"
+// VaultWelcomeTitle says "Welcome to Pier"
 // in the language the app shows.
 func VaultWelcomeTitle() string { return In(i18n.Locale()).VaultWelcomeTitle() }
 
-// VaultWelcomeTitle says "Welcome to MyGoTerm"
+// VaultWelcomeTitle says "Welcome to Pier"
 // in the language of msgs.
 func (msgs Messages) VaultWelcomeTitle() string {
 	return Catalog.Format(msgs.locale, "vaultWelcomeTitle", nil)
@@ -2622,11 +2622,11 @@ func (msgs Messages) LauncherCmdBackup() string {
 	return Catalog.Format(msgs.locale, "launcherCmdBackup", nil)
 }
 
-// LauncherCmdBackupSub says "Export or restore .mgtbackup archive"
+// LauncherCmdBackupSub says "Export or restore .pierbackup archive"
 // in the language the app shows.
 func LauncherCmdBackupSub() string { return In(i18n.Locale()).LauncherCmdBackupSub() }
 
-// LauncherCmdBackupSub says "Export or restore .mgtbackup archive"
+// LauncherCmdBackupSub says "Export or restore .pierbackup archive"
 // in the language of msgs.
 func (msgs Messages) LauncherCmdBackupSub() string {
 	return Catalog.Format(msgs.locale, "launcherCmdBackupSub", nil)
@@ -2824,11 +2824,11 @@ func (msgs Messages) SessNewHostTitle(host string) string {
 	return Catalog.Format(msgs.locale, "sessNewHostTitle", map[string]any{"host": host})
 }
 
-// SessNewHostBody says "MyGoTerm has not connected to this server before. Check that its key's fingerprint is the one the server's administra…"
+// SessNewHostBody says "Pier has not connected to this server before. Check that its key's fingerprint is the one the server's administrator …"
 // in the language the app shows.
 func SessNewHostBody() string { return In(i18n.Locale()).SessNewHostBody() }
 
-// SessNewHostBody says "MyGoTerm has not connected to this server before. Check that its key's fingerprint is the one the server's administra…"
+// SessNewHostBody says "Pier has not connected to this server before. Check that its key's fingerprint is the one the server's administrator …"
 // in the language of msgs.
 func (msgs Messages) SessNewHostBody() string {
 	return Catalog.Format(msgs.locale, "sessNewHostBody", nil)
@@ -3008,11 +3008,11 @@ func (msgs Messages) SessExplainHostKeyChanged(host string, fingerprint string, 
 	return Catalog.Format(msgs.locale, "sessExplainHostKeyChanged", map[string]any{"host": host, "fingerprint": fingerprint, "line": line, "knownHosts": knownHosts})
 }
 
-// SessExplainHostKeyRejected says "You did not trust the server's host key, so MyGoTerm did not log in."
+// SessExplainHostKeyRejected says "You did not trust the server's host key, so Pier did not log in."
 // in the language the app shows.
 func SessExplainHostKeyRejected() string { return In(i18n.Locale()).SessExplainHostKeyRejected() }
 
-// SessExplainHostKeyRejected says "You did not trust the server's host key, so MyGoTerm did not log in."
+// SessExplainHostKeyRejected says "You did not trust the server's host key, so Pier did not log in."
 // in the language of msgs.
 func (msgs Messages) SessExplainHostKeyRejected() string {
 	return Catalog.Format(msgs.locale, "sessExplainHostKeyRejected", nil)
@@ -5002,21 +5002,21 @@ func (msgs Messages) BackupTitle() string {
 	return Catalog.Format(msgs.locale, "backupTitle", nil)
 }
 
-// BackupSub says "Argon2id + secretbox encrypted portable .mgtbackup archive."
+// BackupSub says "Argon2id + secretbox encrypted portable .pierbackup archive."
 // in the language the app shows.
 func BackupSub() string { return In(i18n.Locale()).BackupSub() }
 
-// BackupSub says "Argon2id + secretbox encrypted portable .mgtbackup archive."
+// BackupSub says "Argon2id + secretbox encrypted portable .pierbackup archive."
 // in the language of msgs.
 func (msgs Messages) BackupSub() string {
 	return Catalog.Format(msgs.locale, "backupSub", nil)
 }
 
-// BackupFileFilter says "MyGoTerm encrypted backup"
+// BackupFileFilter says "Pier encrypted backup"
 // in the language the app shows.
 func BackupFileFilter() string { return In(i18n.Locale()).BackupFileFilter() }
 
-// BackupFileFilter says "MyGoTerm encrypted backup"
+// BackupFileFilter says "Pier encrypted backup"
 // in the language of msgs.
 func (msgs Messages) BackupFileFilter() string {
 	return Catalog.Format(msgs.locale, "backupFileFilter", nil)
@@ -5332,11 +5332,11 @@ func (msgs Messages) LockEnableSub() string {
 	return Catalog.Format(msgs.locale, "lockEnableSub", nil)
 }
 
-// LockLockedTitle says "MyGoTerm is locked"
+// LockLockedTitle says "Pier is locked"
 // in the language the app shows.
 func LockLockedTitle() string { return In(i18n.Locale()).LockLockedTitle() }
 
-// LockLockedTitle says "MyGoTerm is locked"
+// LockLockedTitle says "Pier is locked"
 // in the language of msgs.
 func (msgs Messages) LockLockedTitle() string {
 	return Catalog.Format(msgs.locale, "lockLockedTitle", nil)
@@ -5462,11 +5462,11 @@ func (msgs Messages) LockErrIncorrect() string {
 	return Catalog.Format(msgs.locale, "lockErrIncorrect", nil)
 }
 
-// LockErrTouchID says "Touch ID did not unlock MyGoTerm."
+// LockErrTouchID says "Touch ID did not unlock Pier."
 // in the language the app shows.
 func LockErrTouchID() string { return In(i18n.Locale()).LockErrTouchID() }
 
-// LockErrTouchID says "Touch ID did not unlock MyGoTerm."
+// LockErrTouchID says "Touch ID did not unlock Pier."
 // in the language of msgs.
 func (msgs Messages) LockErrTouchID() string {
 	return Catalog.Format(msgs.locale, "lockErrTouchID", nil)
@@ -5644,11 +5644,11 @@ func (msgs Messages) ImportAlreadyAdded() string {
 	return Catalog.Format(msgs.locale, "importAlreadyAdded", nil)
 }
 
-// ImportProxyCommandNote says "Uses ProxyCommand, which MyGoTerm cannot run"
+// ImportProxyCommandNote says "Uses ProxyCommand, which Pier cannot run"
 // in the language the app shows.
 func ImportProxyCommandNote() string { return In(i18n.Locale()).ImportProxyCommandNote() }
 
-// ImportProxyCommandNote says "Uses ProxyCommand, which MyGoTerm cannot run"
+// ImportProxyCommandNote says "Uses ProxyCommand, which Pier cannot run"
 // in the language of msgs.
 func (msgs Messages) ImportProxyCommandNote() string {
 	return Catalog.Format(msgs.locale, "importProxyCommandNote", nil)

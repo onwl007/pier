@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-const syncMagic = "MyGoTermSync\x01"
+const syncMagic = "PierSync\x01"
 const syncExtension = ".mgtsync"
 
 type syncRecord struct {

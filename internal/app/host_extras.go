@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"mygoterm/internal/sshx"
-	"mygoterm/internal/store"
+	"pier/internal/sshx"
+	"pier/internal/store"
 )
 
 type probeState struct {

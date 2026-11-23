@@ -28,7 +28,7 @@ type Entry struct {
 	// [user@]host[:port], separated by commas; "" for none.
 	ProxyJump string
 	// ProxyCommand is set when the host is reached through a command,
-	// which MyGoTerm cannot do.
+	// which Pier cannot do.
 	ProxyCommand string
 }
 

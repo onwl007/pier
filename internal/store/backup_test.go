@@ -63,7 +63,7 @@ func TestEncryptedBackupRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(t.TempDir(), "saved.mgtbackup")
+	file := filepath.Join(t.TempDir(), "saved.pierbackup")
 	const password = "correct test password"
 	if err := source.ExportBackup(ctx, file, password); err != nil {
 		t.Fatal(err)
@@ -181,7 +181,7 @@ func TestFailedExportPreservesFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.secrets = deniedBackupSecrets{memSecrets{}}
-	path := filepath.Join(t.TempDir(), "previous.mgtbackup")
+	path := filepath.Join(t.TempDir(), "previous.pierbackup")
 	if err := os.WriteFile(path, []byte("previous backup"), 0600); err != nil {
 		t.Fatal(err)
 	}

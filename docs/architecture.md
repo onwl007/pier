@@ -1,6 +1,6 @@
-# MyGoTerm Architecture
+# Pier Architecture
 
-MyGoTerm uses a single Go module structured into three layers so core SSH/storage
+Pier uses a single Go module structured into three layers so core SSH/storage
 logic stays 100% shared across macOS, Windows, Linux, iOS, and Android while
 platform-specific code is strictly isolated by Go build tags and interfaces.
 

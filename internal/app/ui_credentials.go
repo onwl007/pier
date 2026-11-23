@@ -12,9 +12,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mygoterm/internal/sshx"
-	"mygoterm/internal/store"
-	"mygoterm/locales"
+	"pier/internal/sshx"
+	"pier/internal/store"
+	"pier/locales"
 )
 
 const hostLogin = "Host authentication"

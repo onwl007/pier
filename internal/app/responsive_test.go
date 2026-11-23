@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"mygoterm/internal/store"
+	"pier/internal/store"
 )
 
 func TestResponsiveCompactVaultDrawerInspectorAndSFTP(t *testing.T) {

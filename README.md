@@ -1,4 +1,4 @@
-# MyGoTerm
+# Pier
 
 个人自用的 SSH 客户端（对标 Termius），用 [MyGo](https://mygo.run/docs) 原生 UI 编写，纯 Go、无 WebView、无 cgo。
 
@@ -6,7 +6,7 @@
 
 ## 基础 SSH 功能
 
-- 主机增删改查、搜索（SQLite，`~/Library/Application Support/MyGoTerm/hosts.db`）
+- 主机增删改查、搜索（SQLite，`~/Library/Application Support/Pier/hosts.db`）
 - 主机认证可选密码、私钥（含口令）或 SSH Agent。密码与口令存 macOS 钥匙串；显式选择 SSH Agent 时，通过本机 `SSH_AUTH_SOCK` 请求签名。
 - 多标签 SSH 终端（Ghostty 终端内核），窗口大小同步、断线提示与重连、keep-alive
 - known_hosts 首次信任并写入 `~/.ssh/known_hosts`，指纹变化拒绝连接
@@ -16,7 +16,7 @@
 - SSH 和 macOS／Linux 本地终端均可点击 Log… 记录后续输出。输入新的 `.cast` 路径可录制带时间和窗口尺寸变化的 asciicast v2 文件，用 `asciinema play 文件名.cast` 回放。其他路径追加原始输出（含 ANSI 控制序列）。记录内容包含终端回显的文字。Stop log、关闭标签或会话结束都会停止记录。
 - SSH 标签页的 SFTP 提供本地／远端双栏浏览、带进度的文件上传和下载。可拖入文件，也可在终端粘贴 Finder 复制的文件，目标为当前 SFTP 目录（初次使用为远端登录目录）。同名文件会询问是否替换。远端 UTF-8 文本可在内置编辑器中打开，单文件上限为 2 MiB；覆盖远端文件需要服务端支持 POSIX rename。
 - Settings → Folder sync… 支持手动同步。各设备选择同一个共享目录（例如 iCloud Drive 中专用的文件夹），输入相同的同步密码，点击 Sync now。等目录服务将文件下载到另一台设备后，再在那台设备同步。iCloud Drive 中可为此文件夹选择“保留下载”。每台设备维护自己的加密快照；同一条记录按修改时间合并，同时修改时用设备 ID 决定，删除也会传播。跨记录冲突（例如离线修改后引用了已删除的身份）会中止本次合并，可修正配置后再同步。应用记住上次成功使用的目录，每次同步需重新输入密码。同步包括钥匙串中托管的密钥和密码；通过路径引用的私钥文件需要另行迁移。
-- Backups 可导出和恢复带密码的 `.mgtbackup` 文件。备份用 Argon2id 派生密钥并由 secretbox 加密，包含主机、分组、片段、转发规则、连接统计和钥匙串中的凭据。密钥库中的私钥随备份迁移；按文件路径配置的私钥需要自行迁移。恢复会补回缺失或已删除的记录，保留同一 ID 的现有记录。
+- Backups 可导出和恢复带密码的 `.pierbackup` 文件。备份用 Argon2id 派生密钥并由 secretbox 加密，包含主机、分组、片段、转发规则、连接统计和钥匙串中的凭据。密钥库中的私钥随备份迁移；按文件路径配置的私钥需要自行迁移。恢复会补回缺失或已删除的记录，保留同一 ID 的现有记录。
 - 已连接的 SSH 标签页可打开 Port forwards：Local 对应 `-L`，Remote 对应 `-R`，Dynamic 对应 SOCKS5 `-D`。面板显示实际监听地址及错误。已保存主机的规则可随连接自动启动，临时主机的规则仅用于当前标签。
 - Keys & identities 可导入 Ed25519、RSA、ECDSA 私钥，或生成 Ed25519 密钥。私钥与共享密码保存在钥匙串中；主机可引用命名密钥，或复用包含用户名和密码／密钥的身份。连接后可复制公钥，或选择 Install… 将公钥安装到当前远端账户。
 - 主机可设置多个逗号分隔的标签和一种标记颜色。侧栏搜索支持标签；侧栏与详情中的主机图标显示标记颜色。标签和颜色随加密备份恢复。

@@ -1,6 +1,6 @@
 {
-  "name": "MyGoTerm",
-  "identifier": "dev.local.mygoterm",
+  "name": "Pier",
+  "identifier": "dev.local.pier",
   "version": "0.1.0",
   "out": "build",
   "i18n": {

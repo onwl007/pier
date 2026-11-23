@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygoterm/internal/sshconfig"
-	"mygoterm/internal/store"
+	"pier/internal/sshconfig"
+	"pier/internal/store"
 )
 
 // importItem is a host of ~/.ssh/config offered for import.
@@ -47,7 +47,7 @@ func (a *app) startImport() {
 }
 
 // planImport turns entries into hosts, picking those not saved already
-// and that MyGoTerm can reach.
+// and that Pier can reach.
 func (a *app) planImport(entries []sshconfig.Entry) []importItem {
 	m := a.msg(nil)
 	items := make([]importItem, 0, len(entries))

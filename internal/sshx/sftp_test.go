@@ -74,7 +74,7 @@ func TestSFTPTransfers(t *testing.T) {
 		if err != nil || !bytes.Equal(got, data) {
 			t.Fatal("canceled transfer damaged destination", err)
 		}
-		tmp, _ := filepath.Glob(filepath.Join(filepath.Dir(name), ".mygoterm-*.part"))
+		tmp, _ := filepath.Glob(filepath.Join(filepath.Dir(name), ".pier-*.part"))
 		if len(tmp) != 0 {
 			t.Fatal("staging files remain", tmp)
 		}

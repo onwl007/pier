@@ -1,4 +1,4 @@
-# MyGoTerm 需求文档（PRD）
+# Pier 需求文档（PRD）
 
 > 一个用 [MyGo](https://mygo.run/docs) 原生 UI（纯 Go 绘制，无 WebView）编写的个人 SSH 客户端，
 > 对标 Termius，把 Termius 的付费功能（链式代理 / 多端 / 同步等）自己实现，供个人使用。

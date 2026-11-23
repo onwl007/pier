@@ -24,7 +24,7 @@ import (
 
 // The version fixes the KDF parameters, salt and nonce sizes, and payload
 // schema. Never take KDF cost parameters from an untrusted file.
-const backupMagic = "MyGoTermBackup\x01"
+const backupMagic = "PierBackup\x01"
 const maxBackupSize = 64 << 20
 
 type backupHost struct {
@@ -139,7 +139,7 @@ func writeEncrypted(ctx context.Context, path, password, magic string, payload a
 	key := backupKey(password, salt)
 	defer clear(key[:])
 	encrypted := secretbox.Seal(header, plain, nonce, key)
-	file, err := os.CreateTemp(filepath.Dir(path), ".mygoterm-*")
+	file, err := os.CreateTemp(filepath.Dir(path), ".pier-*")
 	if err != nil {
 		return err
 	}

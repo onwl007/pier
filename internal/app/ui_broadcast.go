@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
-	"mygoterm/locales"
+	"pier/locales"
 )
 
 type sessionChoice struct {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"mygoterm/internal/store"
+	"pier/internal/store"
 )
 
 func TestHostExtrasFormInspectorProbeAndSSHConfigExport(t *testing.T) {

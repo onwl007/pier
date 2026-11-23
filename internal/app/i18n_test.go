@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"mygoterm/internal/sshx"
-	"mygoterm/internal/store"
-	"mygoterm/locales"
+	"pier/internal/sshx"
+	"pier/internal/store"
+	"pier/locales"
 )
 
 func TestI18nChineseUIViews(t *testing.T) {
@@ -80,7 +80,7 @@ func TestI18nChineseUIViews(t *testing.T) {
 	a.lock.verifier = make([]byte, verifierSize)
 	a.lock.locked = true
 	tt.Frame()
-	if !tt.HasText("MyGoTerm 已锁定") || !tt.HasText("解锁") {
+	if !tt.HasText("Pier 已锁定") || !tt.HasText("解锁") {
 		t.Fatalf("Chinese Lock screen missing expected text: %q", tt.Texts())
 	}
 }

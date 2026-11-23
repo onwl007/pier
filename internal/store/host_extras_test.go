@@ -39,7 +39,7 @@ func TestHostExtrasPersistenceBackupAndSync(t *testing.T) {
 	}
 
 	// Verify round-trip through encrypted backup.
-	backupFile := filepath.Join(t.TempDir(), "vault.mgtbackup")
+	backupFile := filepath.Join(t.TempDir(), "vault.pierbackup")
 	if err := s1.ExportBackup(ctx, backupFile, "backup-secret"); err != nil {
 		t.Fatal(err)
 	}

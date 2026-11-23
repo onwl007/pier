@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/argon2"
 
-	"mygoterm/internal/platform"
-	"mygoterm/internal/store"
+	"pier/internal/platform"
+	"pier/internal/store"
 )
 
 const lockKey = "app-lock:verifier:v1"

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"mygoterm/internal/store"
+	"pier/internal/store"
 )
 
 const noGroup = "(No group)"

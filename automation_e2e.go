@@ -9,7 +9,7 @@ package main
 import (
 	_ "github.com/egoist/mygo/plugins/automation"
 
-	"mygoterm/internal/store"
+	"pier/internal/store"
 )
 
 func init() { store.DefaultSecrets = &store.MemorySecrets{} }
