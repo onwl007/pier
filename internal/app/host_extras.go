@@ -82,6 +82,9 @@ func (a *app) formatSSHConfigBlock(h store.Host) string {
 	if eff.Auth == store.AuthKey && eff.KeyPath != "" {
 		fmt.Fprintf(&b, "    IdentityFile %s\n", eff.KeyPath)
 	}
+	if eff.ForwardAgent {
+		fmt.Fprintf(&b, "    ForwardAgent yes\n")
+	}
 	if _, chain, err := a.groups.Route(a.hosts, h); err == nil && len(chain) > 0 {
 		hops := make([]string, 0, len(chain))
 		for _, hop := range chain {

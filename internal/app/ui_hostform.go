@@ -43,6 +43,7 @@ type hostForm struct {
 	startupCommand string
 	env            string
 	notes          string
+	forwardAgent   bool
 	err            string
 	connect        bool // connect once saved
 	retry          *tab
@@ -116,6 +117,7 @@ func (a *app) editHost(h store.Host) {
 		startupCommand: h.StartupCommand,
 		env:            h.Env,
 		notes:          h.Notes,
+		forwardAgent:   h.ForwardAgent,
 	}
 	if len(a.groups) > 0 {
 		f.jump = m.GroupsInheritJump()
@@ -178,6 +180,7 @@ func (a *app) saveHost() bool {
 	h.StartupCommand = strings.TrimSpace(f.startupCommand)
 	h.Env = strings.TrimSpace(f.env)
 	h.Notes = strings.TrimSpace(f.notes)
+	h.ForwardAgent = f.forwardAgent
 	if u, rest, ok := strings.Cut(h.Address, "@"); ok && h.Username == "" {
 		h.Username, h.Address = u, rest
 	}
@@ -319,40 +322,43 @@ func (a *app) hostFormView(c *ui.Context) {
 					})
 					insetCard(c, m.HostFormSecAuth(), func() {
 						ui.Form(c, func() {
+							useHostLogin := true
 							if len(a.credentials) > 0 {
 								opts, _ := a.credentialOptions(false)
 								ui.Field(c, m.HostFormCredential(), func() { ui.Select(c, &f.credential, opts) })
 								if f.credential != m.CredHostLogin() && f.credential != hostLogin {
-									return
+									useHostLogin = false
 								}
 							}
-							ui.Field(c, m.HostFormAuth(), func() {
-								if len(a.groups) > 0 || f.auth == formGroup {
-									ui.Segmented(c.Key("auth"), &f.auth, m.HostFormAuthPassword(), m.HostFormAuthKey(), m.HostFormAuthAgent(), m.HostFormAuthGroup())
-								} else {
-									ui.Segmented(c.Key("auth"), &f.auth, m.HostFormAuthPassword(), m.HostFormAuthKey(), m.HostFormAuthAgent())
-								}
-							})
-							if f.auth == formPassword {
-								ui.Field(c, m.HostFormPassword(), func() {
-									ui.TextInput(c.Key("password"), &f.secret).Password()
-								}).Description(m.HostFormKeychainDesc(a.keychainName(m)))
-							} else if f.auth == formGroup {
-								ui.Field(c, m.HostFormPassphrase(), func() {
-									ui.TextInput(c.Key("groupsecret"), &f.secret).Password().Placeholder(m.HostFormGroupSecretPlaceholder())
+							if useHostLogin {
+								ui.Field(c, m.HostFormAuth(), func() {
+									if len(a.groups) > 0 || f.auth == formGroup {
+										ui.Segmented(c.Key("auth"), &f.auth, m.HostFormAuthPassword(), m.HostFormAuthKey(), m.HostFormAuthAgent(), m.HostFormAuthGroup())
+									} else {
+										ui.Segmented(c.Key("auth"), &f.auth, m.HostFormAuthPassword(), m.HostFormAuthKey(), m.HostFormAuthAgent())
+									}
 								})
-							} else if f.auth == formKey {
-								ui.Field(c, m.HostFormKeyFile(), func() {
-									ui.Row(c).Gap(6).Children(func() {
-										ui.TextInput(c.Key("keypath"), &f.keyPath).Placeholder("~/.ssh/id_ed25519").Grow(1)
-										if ui.Button(c.Key("choose"), m.CommonChooseEllipsis()).Clicked() {
-											a.chooseKey()
-										}
+								if f.auth == formPassword {
+									ui.Field(c, m.HostFormPassword(), func() {
+										ui.TextInput(c.Key("password"), &f.secret).Password()
+									}).Description(m.HostFormKeychainDesc(a.keychainName(m)))
+								} else if f.auth == formGroup {
+									ui.Field(c, m.HostFormPassphrase(), func() {
+										ui.TextInput(c.Key("groupsecret"), &f.secret).Password().Placeholder(m.HostFormGroupSecretPlaceholder())
 									})
-								})
-								ui.Field(c, m.HostFormPassphrase(), func() {
-									ui.TextInput(c.Key("passphrase"), &f.secret).Password().Placeholder(m.HostFormPassphrasePlaceholder())
-								}).Description(m.HostFormKeychainDesc(a.keychainName(m)))
+								} else if f.auth == formKey {
+									ui.Field(c, m.HostFormKeyFile(), func() {
+										ui.Row(c).Gap(6).Children(func() {
+											ui.TextInput(c.Key("keypath"), &f.keyPath).Placeholder("~/.ssh/id_ed25519").Grow(1)
+											if ui.Button(c.Key("choose"), m.CommonChooseEllipsis()).Clicked() {
+												a.chooseKey()
+											}
+										})
+									})
+									ui.Field(c, m.HostFormPassphrase(), func() {
+										ui.TextInput(c.Key("passphrase"), &f.secret).Password().Placeholder(m.HostFormPassphrasePlaceholder())
+									}).Description(m.HostFormKeychainDesc(a.keychainName(m)))
+								}
 							}
 						})
 					})
@@ -381,6 +387,7 @@ func (a *app) hostFormView(c *ui.Context) {
 							ui.Field(c, m.HostFormNotes(), func() {
 								ui.TextArea(c.Key("hostNotes"), &f.notes).Label(m.HostFormNotes()).Placeholder(m.HostFormNotesPlaceholder()).Lines(2, 5)
 							})
+							ui.Checkbox(c.Key("forwardAgent"), &f.forwardAgent, m.HostFormForwardAgent()).Tooltip(m.HostFormForwardAgentDesc())
 						})
 					})
 				})

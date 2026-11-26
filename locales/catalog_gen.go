@@ -1318,6 +1318,26 @@ func (msgs Messages) InspSSHConfigCopied() string {
 	return Catalog.Format(msgs.locale, "inspSSHConfigCopied", nil)
 }
 
+// InspAgentForwarding says "Agent forwarding"
+// in the language the app shows.
+func InspAgentForwarding() string { return In(i18n.Locale()).InspAgentForwarding() }
+
+// InspAgentForwarding says "Agent forwarding"
+// in the language of msgs.
+func (msgs Messages) InspAgentForwarding() string {
+	return Catalog.Format(msgs.locale, "inspAgentForwarding", nil)
+}
+
+// InspEnabled says "Enabled (-A)"
+// in the language the app shows.
+func InspEnabled() string { return In(i18n.Locale()).InspEnabled() }
+
+// InspEnabled says "Enabled (-A)"
+// in the language of msgs.
+func (msgs Messages) InspEnabled() string {
+	return Catalog.Format(msgs.locale, "inspEnabled", nil)
+}
+
 // HostFormNewTitle says "New Host"
 // in the language the app shows.
 func HostFormNewTitle() string { return In(i18n.Locale()).HostFormNewTitle() }
@@ -1682,6 +1702,26 @@ func (msgs Messages) HostFormPassphrasePlaceholder() string {
 	return Catalog.Format(msgs.locale, "hostFormPassphrasePlaceholder", nil)
 }
 
+// HostFormForwardAgent says "Forward SSH agent (-A)"
+// in the language the app shows.
+func HostFormForwardAgent() string { return In(i18n.Locale()).HostFormForwardAgent() }
+
+// HostFormForwardAgent says "Forward SSH agent (-A)"
+// in the language of msgs.
+func (msgs Messages) HostFormForwardAgent() string {
+	return Catalog.Format(msgs.locale, "hostFormForwardAgent", nil)
+}
+
+// HostFormForwardAgentDesc says "Expose Keychain keys or local SSH agent to remote sessions."
+// in the language the app shows.
+func HostFormForwardAgentDesc() string { return In(i18n.Locale()).HostFormForwardAgentDesc() }
+
+// HostFormForwardAgentDesc says "Expose Keychain keys or local SSH agent to remote sessions."
+// in the language of msgs.
+func (msgs Messages) HostFormForwardAgentDesc() string {
+	return Catalog.Format(msgs.locale, "hostFormForwardAgentDesc", nil)
+}
+
 // HostFormJumpHost says "Jump host"
 // in the language the app shows.
 func HostFormJumpHost() string { return In(i18n.Locale()).HostFormJumpHost() }
@@ -1992,11 +2032,11 @@ func (msgs Messages) GroupsEditTitle(name string) string {
 	return Catalog.Format(msgs.locale, "groupsEditTitle", map[string]any{"name": name})
 }
 
-// GroupsEditSubtitle says "Hosts and subgroups inherit default username, key file and jump host."
+// GroupsEditSubtitle says "Hosts and subgroups inherit default username, credential or key file, and jump host."
 // in the language the app shows.
 func GroupsEditSubtitle() string { return In(i18n.Locale()).GroupsEditSubtitle() }
 
-// GroupsEditSubtitle says "Hosts and subgroups inherit default username, key file and jump host."
+// GroupsEditSubtitle says "Hosts and subgroups inherit default username, credential or key file, and jump host."
 // in the language of msgs.
 func (msgs Messages) GroupsEditSubtitle() string {
 	return Catalog.Format(msgs.locale, "groupsEditSubtitle", nil)
@@ -2070,6 +2110,26 @@ func GroupsDefaultUser() string { return In(i18n.Locale()).GroupsDefaultUser() }
 // in the language of msgs.
 func (msgs Messages) GroupsDefaultUser() string {
 	return Catalog.Format(msgs.locale, "groupsDefaultUser", nil)
+}
+
+// GroupsDefaultCredential says "Default credential"
+// in the language the app shows.
+func GroupsDefaultCredential() string { return In(i18n.Locale()).GroupsDefaultCredential() }
+
+// GroupsDefaultCredential says "Default credential"
+// in the language of msgs.
+func (msgs Messages) GroupsDefaultCredential() string {
+	return Catalog.Format(msgs.locale, "groupsDefaultCredential", nil)
+}
+
+// GroupsInheritCredential says "Inherit"
+// in the language the app shows.
+func GroupsInheritCredential() string { return In(i18n.Locale()).GroupsInheritCredential() }
+
+// GroupsInheritCredential says "Inherit"
+// in the language of msgs.
+func (msgs Messages) GroupsInheritCredential() string {
+	return Catalog.Format(msgs.locale, "groupsInheritCredential", nil)
 }
 
 // GroupsDefaultKey says "Default key file"
@@ -3302,6 +3362,362 @@ func CredGenerateEd25519() string { return In(i18n.Locale()).CredGenerateEd25519
 // in the language of msgs.
 func (msgs Messages) CredGenerateEd25519() string {
 	return Catalog.Format(msgs.locale, "credGenerateEd25519", nil)
+}
+
+// CredGenerateKey says "Generate key"
+// in the language the app shows.
+func CredGenerateKey() string { return In(i18n.Locale()).CredGenerateKey() }
+
+// CredGenerateKey says "Generate key"
+// in the language of msgs.
+func (msgs Messages) CredGenerateKey() string {
+	return Catalog.Format(msgs.locale, "credGenerateKey", nil)
+}
+
+// CredKeyType says "Key algorithm"
+// in the language the app shows.
+func CredKeyType() string { return In(i18n.Locale()).CredKeyType() }
+
+// CredKeyType says "Key algorithm"
+// in the language of msgs.
+func (msgs Messages) CredKeyType() string {
+	return Catalog.Format(msgs.locale, "credKeyType", nil)
+}
+
+// CredSourceLabel says "Import from"
+// in the language the app shows.
+func CredSourceLabel() string { return In(i18n.Locale()).CredSourceLabel() }
+
+// CredSourceLabel says "Import from"
+// in the language of msgs.
+func (msgs Messages) CredSourceLabel() string {
+	return Catalog.Format(msgs.locale, "credSourceLabel", nil)
+}
+
+// CredSourceFile says "Key file"
+// in the language the app shows.
+func CredSourceFile() string { return In(i18n.Locale()).CredSourceFile() }
+
+// CredSourceFile says "Key file"
+// in the language of msgs.
+func (msgs Messages) CredSourceFile() string {
+	return Catalog.Format(msgs.locale, "credSourceFile", nil)
+}
+
+// CredSourcePaste says "Paste PEM"
+// in the language the app shows.
+func CredSourcePaste() string { return In(i18n.Locale()).CredSourcePaste() }
+
+// CredSourcePaste says "Paste PEM"
+// in the language of msgs.
+func (msgs Messages) CredSourcePaste() string {
+	return Catalog.Format(msgs.locale, "credSourcePaste", nil)
+}
+
+// CredKeyPEM says "Private key PEM"
+// in the language the app shows.
+func CredKeyPEM() string { return In(i18n.Locale()).CredKeyPEM() }
+
+// CredKeyPEM says "Private key PEM"
+// in the language of msgs.
+func (msgs Messages) CredKeyPEM() string {
+	return Catalog.Format(msgs.locale, "credKeyPEM", nil)
+}
+
+// CredKeyPEMPlaceholder says "-----BEGIN OPENSSH PRIVATE KEY-----"
+// in the language the app shows.
+func CredKeyPEMPlaceholder() string { return In(i18n.Locale()).CredKeyPEMPlaceholder() }
+
+// CredKeyPEMPlaceholder says "-----BEGIN OPENSSH PRIVATE KEY-----"
+// in the language of msgs.
+func (msgs Messages) CredKeyPEMPlaceholder() string {
+	return Catalog.Format(msgs.locale, "credKeyPEMPlaceholder", nil)
+}
+
+// CredErrPasteKey says "Paste a PEM private key."
+// in the language the app shows.
+func CredErrPasteKey() string { return In(i18n.Locale()).CredErrPasteKey() }
+
+// CredErrPasteKey says "Paste a PEM private key."
+// in the language of msgs.
+func (msgs Messages) CredErrPasteKey() string {
+	return Catalog.Format(msgs.locale, "credErrPasteKey", nil)
+}
+
+// CredCertificate says "OpenSSH certificate (optional)"
+// in the language the app shows.
+func CredCertificate() string { return In(i18n.Locale()).CredCertificate() }
+
+// CredCertificate says "OpenSSH certificate (optional)"
+// in the language of msgs.
+func (msgs Messages) CredCertificate() string {
+	return Catalog.Format(msgs.locale, "credCertificate", nil)
+}
+
+// CredCertPlaceholder says "ssh-ed25519-cert-v01@openssh.com …"
+// in the language the app shows.
+func CredCertPlaceholder() string { return In(i18n.Locale()).CredCertPlaceholder() }
+
+// CredCertPlaceholder says "ssh-ed25519-cert-v01@openssh.com …"
+// in the language of msgs.
+func (msgs Messages) CredCertPlaceholder() string {
+	return Catalog.Format(msgs.locale, "credCertPlaceholder", nil)
+}
+
+// CredChooseCertBtn says "Load .pub…"
+// in the language the app shows.
+func CredChooseCertBtn() string { return In(i18n.Locale()).CredChooseCertBtn() }
+
+// CredChooseCertBtn says "Load .pub…"
+// in the language of msgs.
+func (msgs Messages) CredChooseCertBtn() string {
+	return Catalog.Format(msgs.locale, "credChooseCertBtn", nil)
+}
+
+// CredChooseCertTitle says "Choose an OpenSSH certificate"
+// in the language the app shows.
+func CredChooseCertTitle() string { return In(i18n.Locale()).CredChooseCertTitle() }
+
+// CredChooseCertTitle says "Choose an OpenSSH certificate"
+// in the language of msgs.
+func (msgs Messages) CredChooseCertTitle() string {
+	return Catalog.Format(msgs.locale, "credChooseCertTitle", nil)
+}
+
+// CredClearCertBtn says "Clear"
+// in the language the app shows.
+func CredClearCertBtn() string { return In(i18n.Locale()).CredClearCertBtn() }
+
+// CredClearCertBtn says "Clear"
+// in the language of msgs.
+func (msgs Messages) CredClearCertBtn() string {
+	return Catalog.Format(msgs.locale, "credClearCertBtn", nil)
+}
+
+// CredCertBadge says "CERT"
+// in the language the app shows.
+func CredCertBadge() string { return In(i18n.Locale()).CredCertBadge() }
+
+// CredCertBadge says "CERT"
+// in the language of msgs.
+func (msgs Messages) CredCertBadge() string {
+	return Catalog.Format(msgs.locale, "credCertBadge", nil)
+}
+
+// CredCopyPassword says "Copy password"
+// in the language the app shows.
+func CredCopyPassword() string { return In(i18n.Locale()).CredCopyPassword() }
+
+// CredCopyPassword says "Copy password"
+// in the language of msgs.
+func (msgs Messages) CredCopyPassword() string {
+	return Catalog.Format(msgs.locale, "credCopyPassword", nil)
+}
+
+// CredPasswordCopiedToast says "Password copied."
+// in the language the app shows.
+func CredPasswordCopiedToast() string { return In(i18n.Locale()).CredPasswordCopiedToast() }
+
+// CredPasswordCopiedToast says "Password copied."
+// in the language of msgs.
+func (msgs Messages) CredPasswordCopiedToast() string {
+	return Catalog.Format(msgs.locale, "credPasswordCopiedToast", nil)
+}
+
+// CredShowPassword says "Show"
+// in the language the app shows.
+func CredShowPassword() string { return In(i18n.Locale()).CredShowPassword() }
+
+// CredShowPassword says "Show"
+// in the language of msgs.
+func (msgs Messages) CredShowPassword() string {
+	return Catalog.Format(msgs.locale, "credShowPassword", nil)
+}
+
+// CredHidePassword says "Hide"
+// in the language the app shows.
+func CredHidePassword() string { return In(i18n.Locale()).CredHidePassword() }
+
+// CredHidePassword says "Hide"
+// in the language of msgs.
+func (msgs Messages) CredHidePassword() string {
+	return Catalog.Format(msgs.locale, "credHidePassword", nil)
+}
+
+// CredExportEllipsis says "Export…"
+// in the language the app shows.
+func CredExportEllipsis() string { return In(i18n.Locale()).CredExportEllipsis() }
+
+// CredExportEllipsis says "Export…"
+// in the language of msgs.
+func (msgs Messages) CredExportEllipsis() string {
+	return Catalog.Format(msgs.locale, "credExportEllipsis", nil)
+}
+
+// CredSecExport says "EXPORT PRIVATE KEY"
+// in the language the app shows.
+func CredSecExport() string { return In(i18n.Locale()).CredSecExport() }
+
+// CredSecExport says "EXPORT PRIVATE KEY"
+// in the language of msgs.
+func (msgs Messages) CredSecExport() string {
+	return Catalog.Format(msgs.locale, "credSecExport", nil)
+}
+
+// CredExportSub says "Save the unencrypted PEM private key with 0600 permissions or copy it to the clipboard."
+// in the language the app shows.
+func CredExportSub() string { return In(i18n.Locale()).CredExportSub() }
+
+// CredExportSub says "Save the unencrypted PEM private key with 0600 permissions or copy it to the clipboard."
+// in the language of msgs.
+func (msgs Messages) CredExportSub() string {
+	return Catalog.Format(msgs.locale, "credExportSub", nil)
+}
+
+// CredExportPath says "Destination file"
+// in the language the app shows.
+func CredExportPath() string { return In(i18n.Locale()).CredExportPath() }
+
+// CredExportPath says "Destination file"
+// in the language of msgs.
+func (msgs Messages) CredExportPath() string {
+	return Catalog.Format(msgs.locale, "credExportPath", nil)
+}
+
+// CredExportSaveBtn says "Save key file"
+// in the language the app shows.
+func CredExportSaveBtn() string { return In(i18n.Locale()).CredExportSaveBtn() }
+
+// CredExportSaveBtn says "Save key file"
+// in the language of msgs.
+func (msgs Messages) CredExportSaveBtn() string {
+	return Catalog.Format(msgs.locale, "credExportSaveBtn", nil)
+}
+
+// CredExportCopyBtn says "Copy PEM"
+// in the language the app shows.
+func CredExportCopyBtn() string { return In(i18n.Locale()).CredExportCopyBtn() }
+
+// CredExportCopyBtn says "Copy PEM"
+// in the language of msgs.
+func (msgs Messages) CredExportCopyBtn() string {
+	return Catalog.Format(msgs.locale, "credExportCopyBtn", nil)
+}
+
+// CredExportSavedToast says "Private key exported to {path}"
+// in the language the app shows.
+func CredExportSavedToast(path string) string { return In(i18n.Locale()).CredExportSavedToast(path) }
+
+// CredExportSavedToast says "Private key exported to {path}"
+// in the language of msgs.
+func (msgs Messages) CredExportSavedToast(path string) string {
+	return Catalog.Format(msgs.locale, "credExportSavedToast", map[string]any{"path": path})
+}
+
+// CredPrivateKeyCopiedToast says "Private key copied."
+// in the language the app shows.
+func CredPrivateKeyCopiedToast() string { return In(i18n.Locale()).CredPrivateKeyCopiedToast() }
+
+// CredPrivateKeyCopiedToast says "Private key copied."
+// in the language of msgs.
+func (msgs Messages) CredPrivateKeyCopiedToast() string {
+	return Catalog.Format(msgs.locale, "credPrivateKeyCopiedToast", nil)
+}
+
+// CredExportDialogTitle says "Export private key"
+// in the language the app shows.
+func CredExportDialogTitle() string { return In(i18n.Locale()).CredExportDialogTitle() }
+
+// CredExportDialogTitle says "Export private key"
+// in the language of msgs.
+func (msgs Messages) CredExportDialogTitle() string {
+	return Catalog.Format(msgs.locale, "credExportDialogTitle", nil)
+}
+
+// CredErrExportPath says "Choose a destination file path."
+// in the language the app shows.
+func CredErrExportPath() string { return In(i18n.Locale()).CredErrExportPath() }
+
+// CredErrExportPath says "Choose a destination file path."
+// in the language of msgs.
+func (msgs Messages) CredErrExportPath() string {
+	return Catalog.Format(msgs.locale, "credErrExportPath", nil)
+}
+
+// CredInstallTarget says "Target"
+// in the language the app shows.
+func CredInstallTarget() string { return In(i18n.Locale()).CredInstallTarget() }
+
+// CredInstallTarget says "Target"
+// in the language of msgs.
+func (msgs Messages) CredInstallTarget() string {
+	return Catalog.Format(msgs.locale, "credInstallTarget", nil)
+}
+
+// CredInstallTabOption says "Active session · {label}"
+// in the language the app shows.
+func CredInstallTabOption(label string) string { return In(i18n.Locale()).CredInstallTabOption(label) }
+
+// CredInstallTabOption says "Active session · {label}"
+// in the language of msgs.
+func (msgs Messages) CredInstallTabOption(label string) string {
+	return Catalog.Format(msgs.locale, "credInstallTabOption", map[string]any{"label": label})
+}
+
+// CredInstallHostOption says "Saved host · {label} ({target})"
+// in the language the app shows.
+func CredInstallHostOption(label string, target string) string {
+	return In(i18n.Locale()).CredInstallHostOption(label, target)
+}
+
+// CredInstallHostOption says "Saved host · {label} ({target})"
+// in the language of msgs.
+func (msgs Messages) CredInstallHostOption(label string, target string) string {
+	return Catalog.Format(msgs.locale, "credInstallHostOption", map[string]any{"label": label, "target": target})
+}
+
+// CredInstallUseForHost says "Switch this host to authenticate with {name}"
+// in the language the app shows.
+func CredInstallUseForHost(name string) string { return In(i18n.Locale()).CredInstallUseForHost(name) }
+
+// CredInstallUseForHost says "Switch this host to authenticate with {name}"
+// in the language of msgs.
+func (msgs Messages) CredInstallUseForHost(name string) string {
+	return Catalog.Format(msgs.locale, "credInstallUseForHost", map[string]any{"name": name})
+}
+
+// CredInstallPasswordPrompt says "Password for {target} (if required)"
+// in the language the app shows.
+func CredInstallPasswordPrompt(target string) string {
+	return In(i18n.Locale()).CredInstallPasswordPrompt(target)
+}
+
+// CredInstallPasswordPrompt says "Password for {target} (if required)"
+// in the language of msgs.
+func (msgs Messages) CredInstallPasswordPrompt(target string) string {
+	return Catalog.Format(msgs.locale, "credInstallPasswordPrompt", map[string]any{"target": target})
+}
+
+// CredInstallNoTargets says "Add a host or open an SSH session first."
+// in the language the app shows.
+func CredInstallNoTargets() string { return In(i18n.Locale()).CredInstallNoTargets() }
+
+// CredInstallNoTargets says "Add a host or open an SSH session first."
+// in the language of msgs.
+func (msgs Messages) CredInstallNoTargets() string {
+	return Catalog.Format(msgs.locale, "credInstallNoTargets", nil)
+}
+
+// CredInstalledOnHostToast says "Public key installed on {host}."
+// in the language the app shows.
+func CredInstalledOnHostToast(host string) string {
+	return In(i18n.Locale()).CredInstalledOnHostToast(host)
+}
+
+// CredInstalledOnHostToast says "Public key installed on {host}."
+// in the language of msgs.
+func (msgs Messages) CredInstalledOnHostToast(host string) string {
+	return Catalog.Format(msgs.locale, "credInstalledOnHostToast", map[string]any{"host": host})
 }
 
 // CredNewIdentity says "New identity"

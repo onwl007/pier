@@ -11,23 +11,30 @@ import (
 )
 
 const groupSchema = `CREATE TABLE IF NOT EXISTS host_groups(
- id TEXT PRIMARY KEY,name TEXT NOT NULL,parent TEXT NOT NULL,username TEXT NOT NULL,key_path TEXT NOT NULL,jump_id TEXT NOT NULL,updated_at INTEGER NOT NULL,
+ id TEXT PRIMARY KEY,name TEXT NOT NULL,parent TEXT NOT NULL,username TEXT NOT NULL,key_path TEXT NOT NULL,jump_id TEXT NOT NULL,credential_id TEXT NOT NULL DEFAULT '',updated_at INTEGER NOT NULL,
  UNIQUE(parent,name COLLATE NOCASE))`
 
 const DirectJump = "@direct"
 const AuthGroup AuthType = "group"
 
-type Group struct{ ID, Name, Parent, Username, KeyPath, JumpID string }
+type Group struct {
+	ID, Name, Parent, Username, KeyPath, JumpID string
+	CredentialID                                string `json:",omitempty"`
+}
 type Groups map[string]Group
 
 func (s *Store) Groups(ctx context.Context) (Groups, error) {
-	rows, err := s.db.Query(ctx, `SELECT id,name,parent,username,key_path,jump_id FROM host_groups`)
+	rows, err := s.db.Query(ctx, `SELECT id,name,parent,username,key_path,jump_id,credential_id FROM host_groups`)
 	if err != nil {
 		return nil, err
 	}
 	gs := Groups{}
 	for _, r := range rows.Values {
-		g := Group{str(r[0]), str(r[1]), str(r[2]), str(r[3]), str(r[4]), str(r[5])}
+		g := Group{
+			ID: str(r[0]), Name: str(r[1]), Parent: str(r[2]),
+			Username: str(r[3]), KeyPath: str(r[4]), JumpID: str(r[5]),
+			CredentialID: str(r[6]),
+		}
 		gs[g.ID] = g
 	}
 	return gs, nil
@@ -72,9 +79,14 @@ func (gs Groups) Effective(h Host) (Host, error) {
 	for _, g := range path {
 		h.Username = cmp.Or(h.Username, g.Username)
 		h.JumpID = cmp.Or(h.JumpID, g.JumpID)
-		if h.Auth == AuthGroup && g.KeyPath != "" {
-			h.Auth = AuthKey
-			h.KeyPath = g.KeyPath
+		if h.Auth == AuthGroup {
+			if g.CredentialID != "" {
+				h.Auth = AuthCredential
+				h.CredentialID = g.CredentialID
+			} else if g.KeyPath != "" {
+				h.Auth = AuthKey
+				h.KeyPath = g.KeyPath
+			}
 		}
 	}
 	if h.JumpID == DirectJump {
@@ -91,19 +103,23 @@ func (s *Store) SaveGroup(ctx context.Context, g Group) (Group, error) {
 	if g.Name == "" || strings.Contains(g.Name, "/") {
 		return g, errors.New("enter a group name without a slash")
 	}
+	if g.CredentialID != "" {
+		g.KeyPath = ""
+	}
 	if g.ID == "" {
 		g.ID = uuid.New().String()
 	}
-	// Check the parent and the entire proposed ancestry in the same write.
+	// Check the parent, credential, and the entire proposed ancestry in the same write.
 	rows, err := s.db.Query(ctx, `WITH RECURSIVE ancestors(id) AS (
  SELECT NULLIF(?,'') UNION SELECT parent FROM host_groups JOIN ancestors ON host_groups.id=ancestors.id
- ) INSERT INTO host_groups(id,name,parent,username,key_path,jump_id,updated_at)
- SELECT ?,?,?,?,?,?,? WHERE (?='' OR EXISTS(SELECT 1 FROM host_groups WHERE id=?))
+ ) INSERT INTO host_groups(id,name,parent,username,key_path,jump_id,credential_id,updated_at)
+ SELECT ?,?,?,?,?,?,?,? WHERE (?='' OR EXISTS(SELECT 1 FROM host_groups WHERE id=?))
+ AND (?='' OR EXISTS(SELECT 1 FROM credentials WHERE id=?))
  AND NOT EXISTS(SELECT 1 FROM ancestors WHERE id=?)
- ON CONFLICT(id) DO UPDATE SET name=excluded.name,parent=excluded.parent,username=excluded.username,key_path=excluded.key_path,jump_id=excluded.jump_id,updated_at=excluded.updated_at RETURNING id`,
-		g.Parent, g.ID, g.Name, g.Parent, g.Username, g.KeyPath, g.JumpID, time.Now().UnixMilli(), g.Parent, g.Parent, g.ID)
+ ON CONFLICT(id) DO UPDATE SET name=excluded.name,parent=excluded.parent,username=excluded.username,key_path=excluded.key_path,jump_id=excluded.jump_id,credential_id=excluded.credential_id,updated_at=excluded.updated_at RETURNING id`,
+		g.Parent, g.ID, g.Name, g.Parent, g.Username, g.KeyPath, g.JumpID, g.CredentialID, time.Now().UnixMilli(), g.Parent, g.Parent, g.CredentialID, g.CredentialID, g.ID)
 	if err == nil && len(rows.Values) == 0 {
-		err = errors.New("choose a parent outside this group's descendants")
+		err = errors.New("choose a valid parent and credential outside this group's descendants")
 	}
 	return g, err
 }

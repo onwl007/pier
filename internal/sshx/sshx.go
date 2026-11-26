@@ -54,6 +54,12 @@ type Target struct {
 	OnHop func(index int, endpoint string)
 	// Env sets optional environment variables on the SSH shell session (best effort).
 	Env map[string]string
+	// ForwardAgent, when true, forwards AgentRing (if provided) or the local
+	// SSH_AUTH_SOCK agent to the remote shell session (-A).
+	ForwardAgent bool
+	// AgentRing supplies an in-memory SSH agent (such as Pier's Keychain keys)
+	// when ForwardAgent is enabled.
+	AgentRing func(context.Context) (agent.Agent, error)
 }
 
 // Name is how errors call the target: user@address:port.
@@ -87,6 +93,49 @@ type Session struct {
 // Connect dials the target, through its jump hosts if any, authenticates,
 // and starts a login shell in a pseudo-terminal of cols×rows.
 func Connect(ctx context.Context, t Target, cols, rows int) (*Session, error) {
+	client, jumps, err := dialChain(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	closeJumps := func() {
+		for _, c := range slices.Backward(jumps) {
+			c.Close()
+		}
+	}
+	forwardedAgent := false
+	if t.ForwardAgent {
+		if t.AgentRing != nil {
+			if ring, err := t.AgentRing(ctx); err == nil && ring != nil {
+				if agent.ForwardToAgent(client, ring) == nil {
+					forwardedAgent = true
+				}
+			}
+		}
+		if !forwardedAgent {
+			if sock := os.Getenv("SSH_AUTH_SOCK"); sock != "" {
+				if agent.ForwardToRemote(client, sock) == nil {
+					forwardedAgent = true
+				}
+			}
+		}
+	}
+	s, err := startShell(client, jumps, cols, rows, t.Env, forwardedAgent)
+	if err != nil {
+		client.Close()
+		closeJumps()
+		return nil, err
+	}
+	interval := 30 * time.Second
+	if t.KeepAliveInterval != nil {
+		interval = *t.KeepAliveInterval
+	}
+	if interval > 0 {
+		go s.keepAlive(interval)
+	}
+	return s, nil
+}
+
+func dialChain(ctx context.Context, t Target) (*ssh.Client, []*ssh.Client, error) {
 	var jumps []*ssh.Client
 	closeJumps := func() {
 		for _, c := range slices.Backward(jumps) {
@@ -104,7 +153,7 @@ func Connect(ctx context.Context, t Target, cols, rows int) (*Session, error) {
 		c, err := dialClient(ctx, via, j)
 		if err != nil {
 			closeJumps()
-			return nil, fmt.Errorf("jump host %s: %w", j.Name(), err)
+			return nil, nil, fmt.Errorf("jump host %s: %w", j.Name(), err)
 		}
 		jumps = append(jumps, c)
 		via = c
@@ -116,24 +165,11 @@ func Connect(ctx context.Context, t Target, cols, rows int) (*Session, error) {
 	if err != nil {
 		closeJumps()
 		if len(jumps) > 0 {
-			return nil, fmt.Errorf("%s (through %d jump hosts): %w", t.Name(), len(jumps), err)
+			return nil, nil, fmt.Errorf("%s (through %d jump hosts): %w", t.Name(), len(jumps), err)
 		}
-		return nil, err
+		return nil, nil, err
 	}
-	s, err := startShell(client, jumps, cols, rows, t.Env)
-	if err != nil {
-		client.Close()
-		closeJumps()
-		return nil, err
-	}
-	interval := 30 * time.Second
-	if t.KeepAliveInterval != nil {
-		interval = *t.KeepAliveInterval
-	}
-	if interval > 0 {
-		go s.keepAlive(interval)
-	}
-	return s, nil
+	return client, jumps, nil
 }
 
 // dialClient connects and authenticates to t: directly when via is nil,
@@ -169,7 +205,7 @@ func dialClient(ctx context.Context, via *ssh.Client, t Target) (*ssh.Client, er
 	return ssh.NewClient(c, chans, reqs), nil
 }
 
-func startShell(client *ssh.Client, jumps []*ssh.Client, cols, rows int, env map[string]string) (*Session, error) {
+func startShell(client *ssh.Client, jumps []*ssh.Client, cols, rows int, env map[string]string, forwardAgent bool) (*Session, error) {
 	sess, err := client.NewSession()
 	if err != nil {
 		return nil, err
@@ -189,6 +225,9 @@ func startShell(client *ssh.Client, jumps []*ssh.Client, cols, rows int, env map
 	if err := sess.RequestPty("xterm-256color", rows, cols, modes); err != nil {
 		sess.Close()
 		return nil, err
+	}
+	if forwardAgent {
+		_ = agent.RequestAgentForwarding(sess)
 	}
 	// Servers that accept them see the terminal's colors and custom host env.
 	_ = sess.Setenv("COLORTERM", "truecolor")
@@ -281,7 +320,7 @@ func clientConfig(ctx context.Context, t Target) (*ssh.ClientConfig, net.Conn, e
 		if err != nil {
 			return nil, nil, fmt.Errorf("load credential: %w", err)
 		}
-		if username != "" {
+		if username != "" && t.Username == "" {
 			t.Username = username
 		}
 		t.Password = pw

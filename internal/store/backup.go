@@ -336,21 +336,6 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 		return 0, err
 	}
 	now := time.Now().UnixMilli()
-	for id, g := range b.Groups {
-		if id == "" || g.ID != id {
-			return 0, errors.New("invalid group identifier")
-		}
-		if _, ok := groups[id]; ok {
-			continue
-		}
-		record(`INSERT INTO host_groups(id,name,parent,username,key_path,jump_id,updated_at) VALUES(?,?,?,?,?,?,?)`, id, g.Name, g.Parent, g.Username, g.KeyPath, g.JumpID, now)
-		groups[id] = g
-	}
-	for id := range b.Groups {
-		if _, err := groups.lineage(id); err != nil {
-			return 0, err
-		}
-	}
 	for _, item := range b.Credentials {
 		c := item.Credential
 		if c.ID == "" {
@@ -358,6 +343,9 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 		}
 		if _, ok := knownCredentials[c.ID]; ok {
 			continue
+		}
+		if !c.IsKey {
+			c.Certificate = ""
 		}
 		ref := ""
 		if c.KeyID == "" {
@@ -369,6 +357,13 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 				if err != nil || !bytes.Equal(bytes.TrimSpace(ssh.MarshalAuthorizedKey(signer.PublicKey())), bytes.TrimSpace([]byte(c.PublicKey))) {
 					return 0, errors.New("invalid backed-up private key")
 				}
+				if c.Certificate != "" {
+					cert, err := PrepareCertificate([]byte(c.Certificate), c.PublicKey)
+					if err != nil {
+						return 0, err
+					}
+					c.Certificate = cert
+				}
 			}
 			ref = credentialRef(len(item.Secret))
 			if err := stage(ref, item.Secret); err != nil {
@@ -376,11 +371,29 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 			}
 		}
 		knownCredentials[c.ID] = c
-		record(`INSERT INTO credentials(id,name,is_key,username,key_id,public_key,secret_ref) VALUES(?,?,?,?,?,?,?)`, c.ID, c.Name, c.IsKey, c.Username, c.KeyID, c.PublicKey, ref)
+		record(`INSERT INTO credentials(id,name,is_key,username,key_id,public_key,certificate,secret_ref) VALUES(?,?,?,?,?,?,?,?)`, c.ID, c.Name, c.IsKey, c.Username, c.KeyID, c.PublicKey, c.Certificate, ref)
 	}
 	for _, item := range b.Credentials {
 		if k := item.Credential.KeyID; k != "" && !knownCredentials[k].IsKey {
 			return 0, errors.New("missing identity key")
+		}
+	}
+	for id, g := range b.Groups {
+		if id == "" || g.ID != id {
+			return 0, errors.New("invalid group identifier")
+		}
+		if _, ok := groups[id]; ok {
+			continue
+		}
+		if g.CredentialID != "" && knownCredentials[g.CredentialID].ID == "" {
+			return 0, errors.New("missing group credential")
+		}
+		record(`INSERT INTO host_groups(id,name,parent,username,key_path,jump_id,credential_id,updated_at) VALUES(?,?,?,?,?,?,?,?)`, id, g.Name, g.Parent, g.Username, g.KeyPath, g.JumpID, g.CredentialID, now)
+		groups[id] = g
+	}
+	for id := range b.Groups {
+		if _, err := groups.lineage(id); err != nil {
+			return 0, err
 		}
 	}
 	for _, item := range b.Hosts {
@@ -391,10 +404,12 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 		if knownHosts[h.ID] {
 			continue
 		}
-		if _, err := groups.Effective(h); err != nil {
+		eff, err := groups.Effective(h)
+		if err != nil {
 			return 0, err
 		}
-		if h.Auth == AuthCredential && knownCredentials[h.CredentialID].ID == "" {
+		if (h.Auth == AuthCredential && knownCredentials[h.CredentialID].ID == "") ||
+			(eff.Auth == AuthCredential && knownCredentials[eff.CredentialID].ID == "") {
 			return 0, errors.New("missing host credential")
 		}
 		if len(item.Secret) > 0 {
@@ -408,9 +423,9 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 			}
 			add(`DELETE FROM retired_secrets WHERE ref=?`, ref)
 		}
-		record(`INSERT INTO hosts(id,label,address,port,username,auth_type,key_path,jump_id,group_id,credential_id,created_at,updated_at,tags,color,sort_order,proxy_url,notes,startup_command,env)
-   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,address=excluded.address,port=excluded.port,username=excluded.username,auth_type=excluded.auth_type,key_path=excluded.key_path,jump_id=excluded.jump_id,group_id=excluded.group_id,credential_id=excluded.credential_id,tags=excluded.tags,color=excluded.color,sort_order=excluded.sort_order,proxy_url=excluded.proxy_url,notes=excluded.notes,startup_command=excluded.startup_command,env=excluded.env,created_at=excluded.created_at,updated_at=excluded.updated_at,deleted=0 WHERE hosts.deleted=1`,
-			h.ID, h.Label, h.Address, h.Port, h.Username, string(h.Auth), h.KeyPath, h.JumpID, h.GroupID, h.CredentialID, h.CreatedAt, h.UpdatedAt, h.Tags, h.Color, h.SortOrder, h.ProxyURL, h.Notes, h.StartupCommand, h.Env)
+		record(`INSERT INTO hosts(id,label,address,port,username,auth_type,key_path,jump_id,group_id,credential_id,created_at,updated_at,tags,color,sort_order,proxy_url,notes,startup_command,env,forward_agent)
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,address=excluded.address,port=excluded.port,username=excluded.username,auth_type=excluded.auth_type,key_path=excluded.key_path,jump_id=excluded.jump_id,group_id=excluded.group_id,credential_id=excluded.credential_id,tags=excluded.tags,color=excluded.color,sort_order=excluded.sort_order,proxy_url=excluded.proxy_url,notes=excluded.notes,startup_command=excluded.startup_command,env=excluded.env,forward_agent=excluded.forward_agent,created_at=excluded.created_at,updated_at=excluded.updated_at,deleted=0 WHERE hosts.deleted=1`,
+			h.ID, h.Label, h.Address, h.Port, h.Username, string(h.Auth), h.KeyPath, h.JumpID, h.GroupID, h.CredentialID, h.CreatedAt, h.UpdatedAt, h.Tags, h.Color, h.SortOrder, h.ProxyURL, h.Notes, h.StartupCommand, h.Env, h.ForwardAgent)
 		if h.ConnectionCount > 0 {
 			add(`INSERT OR REPLACE INTO connection_stats(host_id,last_connected,connection_count) VALUES(?,?,?)`, h.ID, h.LastConnected, h.ConnectionCount)
 		}

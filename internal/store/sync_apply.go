@@ -111,6 +111,9 @@ func validateSyncLinks(records map[recordID]syncRecord) error {
 		if _, err := b.Groups.lineage(id); err != nil {
 			return fmt.Errorf("group %q: %w", g.Name, err)
 		}
+		if g.CredentialID != "" && keys[g.CredentialID].ID == "" {
+			return fmt.Errorf("group %q references a missing credential", g.Name)
+		}
 	}
 	for _, item := range b.Hosts {
 		h := item.Host

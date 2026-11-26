@@ -14,9 +14,23 @@ const noGroup = "(No group)"
 const inheritJump = "Group default"
 
 type groupDialog struct {
-	open, editing, deleting bool
-	draft                   store.Group
-	parent, jump, err       string
+	open, editing, deleting    bool
+	draft                      store.Group
+	parent, credential, jump   string
+	err                        string
+}
+
+func (a *app) groupCredentialOptions() ([]string, map[string]string) {
+	m := a.msg(nil)
+	inherit := m.GroupsInheritCredential()
+	labels := []string{inherit}
+	ids := map[string]string{inherit: ""}
+	for _, item := range a.credentials {
+		lbl := a.credentialLabelFor(m, item)
+		labels = append(labels, lbl)
+		ids[lbl] = item.ID
+	}
+	return labels, ids
 }
 
 func (a *app) groupOptions(exclude string) ([]string, map[string]string) {
@@ -60,7 +74,11 @@ func (a *app) editGroup(g store.Group) {
 	} else if i := slices.Index(ids, g.JumpID); i > 0 {
 		jump = labels[i]
 	}
-	a.grouping = groupDialog{open: true, editing: true, draft: g, parent: a.groupLabel(g.Parent), jump: jump}
+	cred := m.GroupsInheritCredential()
+	if item, ok := a.credentialByID(g.CredentialID); ok {
+		cred = a.credentialLabelFor(m, item)
+	}
+	a.grouping = groupDialog{open: true, editing: true, draft: g, parent: a.groupLabel(g.Parent), credential: cred, jump: jump}
 }
 
 func (a *app) groupsView(c *ui.Context) {
@@ -98,6 +116,7 @@ func (a *app) groupsView(c *ui.Context) {
 				})
 			case d.editing:
 				parents, parentIDs := a.groupOptions(d.draft.ID)
+				credLabels, credIDs := a.groupCredentialOptions()
 				jumps, jumpIDs := a.jumpOptions(store.Host{})
 				insetCard(c, m.GroupsSecGroup(), func() {
 					ui.Form(c, func() {
@@ -108,7 +127,12 @@ func (a *app) groupsView(c *ui.Context) {
 				insetCard(c, m.GroupsSecDefaults(), func() {
 					ui.Form(c, func() {
 						ui.Field(c, m.GroupsDefaultUser(), func() { ui.TextInput(c, &d.draft.Username).Placeholder(m.GroupsInheritPlaceholder()) })
-						ui.Field(c, m.GroupsDefaultKey(), func() { ui.TextInput(c, &d.draft.KeyPath).Placeholder(m.GroupsInheritPlaceholder()) })
+						if len(a.credentials) > 0 || d.draft.CredentialID != "" {
+							ui.Field(c, m.GroupsDefaultCredential(), func() { ui.Select(c.Key("grpCred"), &d.credential, credLabels) })
+						}
+						if credIDs[d.credential] == "" {
+							ui.Field(c, m.GroupsDefaultKey(), func() { ui.TextInput(c, &d.draft.KeyPath).Placeholder(m.GroupsInheritPlaceholder()) })
+						}
 						ui.Field(c, m.GroupsDefaultJump(), func() { ui.Select(c, &d.jump, append([]string{m.GroupsInheritJump()}, jumps...)) })
 					})
 				})
@@ -117,6 +141,7 @@ func (a *app) groupsView(c *ui.Context) {
 					ui.PrimaryButton(c, m.GroupsSaveBtn()).OnClick(func() {
 						g := d.draft
 						g.Parent = parentIDs[d.parent]
+						g.CredentialID = credIDs[d.credential]
 						g.JumpID = ""
 						if i := slices.Index(jumps, d.jump); i == 0 {
 							g.JumpID = store.DirectJump
@@ -125,6 +150,9 @@ func (a *app) groupsView(c *ui.Context) {
 						}
 						g.Username = strings.TrimSpace(g.Username)
 						g.KeyPath = strings.TrimSpace(g.KeyPath)
+						if g.CredentialID != "" {
+							g.KeyPath = ""
+						}
 						if g.ID != "" {
 							candidate := maps.Clone(a.groups)
 							candidate[g.ID] = g

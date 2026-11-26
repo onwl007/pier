@@ -48,6 +48,7 @@ type Host struct {
 	Notes           string `json:",omitempty"`
 	StartupCommand  string `json:",omitempty"`
 	Env             string `json:",omitempty"`
+	ForwardAgent    bool   `json:",omitzero"`
 	CreatedAt       int64
 	UpdatedAt       int64
 }
@@ -179,7 +180,7 @@ func (s *Store) Close() error { return s.db.Close() }
 
 // Hosts lists the hosts, by label.
 func (s *Store) Hosts(ctx context.Context) ([]Host, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, label, address, port, username, auth_type, key_path, created_at, updated_at, COALESCE(jump_id, ''), COALESCE(group_id,''), COALESCE(last_connected,0), COALESCE(connection_count,0),credential_id,tags,color,sort_order,proxy_url,notes,startup_command,env
+	rows, err := s.db.Query(ctx, `SELECT id, label, address, port, username, auth_type, key_path, created_at, updated_at, COALESCE(jump_id, ''), COALESCE(group_id,''), COALESCE(last_connected,0), COALESCE(connection_count,0),credential_id,tags,color,sort_order,proxy_url,notes,startup_command,env,forward_agent
 		FROM hosts LEFT JOIN connection_stats ON connection_stats.host_id=hosts.id WHERE deleted = 0 ORDER BY sort_order=0,sort_order,COALESCE(NULLIF(label, ''), address) COLLATE NOCASE,id`)
 	if err != nil {
 		return nil, err
@@ -203,6 +204,7 @@ func (s *Store) Hosts(ctx context.Context) ([]Host, error) {
 			CredentialID:    str(r[13]),
 			Tags:            str(r[14]), Color: str(r[15]), SortOrder: num(r[16]), ProxyURL: str(r[17]),
 			Notes: str(r[18]), StartupCommand: str(r[19]), Env: str(r[20]),
+			ForwardAgent: num(r[21]) != 0,
 		})
 	}
 	return hosts, nil
@@ -271,12 +273,12 @@ func (s *Store) SaveHostWithSecret(ctx context.Context, h Host, replacement *str
 		h.ID = uuid.New().String()
 		h.CreatedAt = now
 	}
-	stmt := sqlite.Statement{SQL: `INSERT INTO hosts (id, label, address, port, username, auth_type, key_path, jump_id,group_id,credential_id, created_at, updated_at,tags,color,proxy_url,notes,startup_command,env)
-		SELECT ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?
+	stmt := sqlite.Statement{SQL: `INSERT INTO hosts (id, label, address, port, username, auth_type, key_path, jump_id,group_id,credential_id, created_at, updated_at,tags,color,proxy_url,notes,startup_command,env,forward_agent)
+		SELECT ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
  WHERE (?='' OR EXISTS(SELECT 1 FROM host_groups WHERE id=?)) AND (?='' OR EXISTS(SELECT 1 FROM credentials WHERE id=?))
 		ON CONFLICT(id) DO UPDATE SET label = excluded.label, address = excluded.address, port = excluded.port,
 		username = excluded.username, auth_type = excluded.auth_type, key_path = excluded.key_path, jump_id = excluded.jump_id,group_id=excluded.group_id,credential_id=excluded.credential_id,
-		tags=excluded.tags,color=excluded.color,proxy_url=excluded.proxy_url,notes=excluded.notes,startup_command=excluded.startup_command,env=excluded.env,updated_at = excluded.updated_at, deleted = 0`, Args: []any{h.ID, h.Label, h.Address, h.Port, h.Username, string(h.Auth), h.KeyPath, h.JumpID, h.GroupID, h.CredentialID, h.CreatedAt, h.UpdatedAt, h.Tags, h.Color, h.ProxyURL, h.Notes, h.StartupCommand, h.Env, h.GroupID, h.GroupID, h.CredentialID, h.CredentialID}}
+		tags=excluded.tags,color=excluded.color,proxy_url=excluded.proxy_url,notes=excluded.notes,startup_command=excluded.startup_command,env=excluded.env,forward_agent=excluded.forward_agent,updated_at = excluded.updated_at, deleted = 0`, Args: []any{h.ID, h.Label, h.Address, h.Port, h.Username, string(h.Auth), h.KeyPath, h.JumpID, h.GroupID, h.CredentialID, h.CreatedAt, h.UpdatedAt, h.Tags, h.Color, h.ProxyURL, h.Notes, h.StartupCommand, h.Env, h.ForwardAgent, h.GroupID, h.GroupID, h.CredentialID, h.CredentialID}}
 	stmts := []sqlite.Statement{stmt}
 	if replacement != nil {
 		if s.secrets == nil {

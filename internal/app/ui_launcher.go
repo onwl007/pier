@@ -86,13 +86,10 @@ func (a *app) quickHost(input string) (store.Host, error) {
 		h.Address = spec
 	}
 	for _, saved := range a.hosts {
-		effective, err := a.groups.Effective(saved)
-		if item, ok := a.credentialByID(saved.CredentialID); ok && item.Username != "" {
-			effective.Username = item.Username
-		}
-		if err != nil {
+		if _, err := a.groups.Effective(saved); err != nil {
 			continue
 		}
+		effective := a.effectiveHost(saved)
 		if strings.EqualFold(h.Address, saved.Address) && h.Username == effective.Username && h.Port == cmp.Or(saved.Port, 22) {
 			matches = append(matches, saved)
 		}

@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/transfer"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 
 	"pier/internal/sshx"
 	"pier/internal/store"
@@ -52,11 +53,15 @@ func (a *app) dial(t *tab) {
 		t.state, t.err = tabFailed, err.Error()
 		return
 	}
-	target := a.target(effective)
+	target := a.targetWithOrigin(t.host, effective)
 	interval := time.Duration(a.preferences.KeepAliveSeconds) * time.Second
 	target.KeepAliveInterval = &interval
 	for _, j := range chain {
-		target.Jumps = append(target.Jumps, a.target(j))
+		origJump := j
+		if orig, ok := a.hostByID(j.ID); ok {
+			origJump = orig
+		}
+		target.Jumps = append(target.Jumps, a.targetWithOrigin(origJump, j))
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.cancel = cancel
@@ -183,7 +188,24 @@ func (t *tab) answerHostKey(trust bool) {
 
 // target is how to connect to h, with its stored password or passphrase.
 func (a *app) target(h store.Host) sshx.Target {
-	t := sshx.Target{ProxyURL: h.ProxyURL, Address: h.Address, Port: h.Port, Username: h.Username, Env: sshx.ParseEnv(h.Env)}
+	return a.targetWithOrigin(h, h)
+}
+
+func (a *app) targetWithOrigin(orig, h store.Host) sshx.Target {
+	t := sshx.Target{
+		ProxyURL:     h.ProxyURL,
+		Address:      h.Address,
+		Port:         h.Port,
+		Username:     h.Username,
+		Env:          sshx.ParseEnv(h.Env),
+		ForwardAgent: h.ForwardAgent,
+	}
+	if h.ForwardAgent && h.Auth != store.AuthAgent && a.store != nil {
+		credID := h.CredentialID
+		t.AgentRing = func(ctx context.Context) (agent.Agent, error) {
+			return a.store.KeychainAgent(ctx, credID)
+		}
+	}
 	if h.Auth == store.AuthAgent {
 		t.RequireAgent = true
 		return t
@@ -193,7 +215,9 @@ func (a *app) target(h store.Host) sshx.Target {
 			return a.store.CredentialLogin(ctx, h.CredentialID)
 		}
 		if item, ok := a.credentialByID(h.CredentialID); ok && item.Username != "" {
-			t.Username = item.Username
+			if orig.Auth == store.AuthCredential || t.Username == "" {
+				t.Username = item.Username
+			}
 		}
 		return t
 	}

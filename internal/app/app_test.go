@@ -1130,7 +1130,7 @@ func TestCredentialLibraryUI(t *testing.T) {
 		}
 	}
 	click("Keys & identities")
-	click("Generate Ed25519")
+	click("Generate key")
 	tt.Type("Laptop")
 	finish()
 	click("Copy public key")

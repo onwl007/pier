@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -29,14 +30,48 @@ printf '\n%s %s\n' "$kind" "$blob" >> "$file"`
 func (s *Session) Account() string { return s.client.User() }
 
 func (s *Session) InstallPublicKey(ctx context.Context, public string) error {
+	return installPublicKeyOnClient(ctx, s.client, public)
+}
+
+// InstallPublicKeyToTarget dials t (including any jump hosts), installs public
+// into ~/.ssh/authorized_keys on the remote account, and closes the connection.
+func InstallPublicKeyToTarget(ctx context.Context, t Target, public string) (account string, err error) {
+	if _, err := parseSinglePublicKey(public); err != nil {
+		return "", err
+	}
+	client, jumps, err := dialChain(ctx, t)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		client.Close()
+		for _, j := range slices.Backward(jumps) {
+			j.Close()
+		}
+	}()
+	if err := installPublicKeyOnClient(ctx, client, public); err != nil {
+		return "", err
+	}
+	return client.User(), nil
+}
+
+func parseSinglePublicKey(public string) (ssh.PublicKey, error) {
 	key, _, options, rest, err := ssh.ParseAuthorizedKey([]byte(public))
+	if err != nil {
+		return nil, err
+	}
+	if len(options) > 0 || len(bytes.TrimSpace(rest)) > 0 {
+		return nil, errors.New("choose a single public key")
+	}
+	return key, nil
+}
+
+func installPublicKeyOnClient(ctx context.Context, client *ssh.Client, public string) error {
+	key, err := parseSinglePublicKey(public)
 	if err != nil {
 		return err
 	}
-	if len(options) > 0 || len(bytes.TrimSpace(rest)) > 0 {
-		return errors.New("choose a single public key")
-	}
-	channel, err := s.client.NewSession()
+	channel, err := client.NewSession()
 	if err != nil {
 		return err
 	}

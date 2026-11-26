@@ -22,6 +22,7 @@ const (
 
 type groupDefaults struct {
 	user, userFrom string
+	cred, credFrom string
 	key, keyFrom   string
 	jump, jumpFrom string
 }
@@ -80,8 +81,17 @@ func (a *app) resolveGroupDefaults(groupID string) groupDefaults {
 		if d.user == "" && g.Username != "" {
 			d.user, d.userFrom = g.Username, g.Name
 		}
-		if d.key == "" && g.KeyPath != "" {
-			d.key, d.keyFrom = g.KeyPath, g.Name
+		if d.cred == "" && d.key == "" {
+			if g.CredentialID != "" {
+				d.cred, d.credFrom = g.CredentialID, g.Name
+				if d.user == "" {
+					if item, ok := a.credentialByID(g.CredentialID); ok && item.Username != "" {
+						d.user, d.userFrom = item.Username, g.Name
+					}
+				}
+			} else if g.KeyPath != "" {
+				d.key, d.keyFrom = g.KeyPath, g.Name
+			}
 		}
 		if d.jump == "" && g.JumpID != "" {
 			if g.JumpID == store.DirectJump {
@@ -729,7 +739,11 @@ func (a *app) groupDefaultsBar(c *ui.Context, g store.Group) {
 	if d.jump != "" && d.jump != "Direct" {
 		parts = append(parts, m.VaultDefaultVia(d.jump))
 	}
-	if d.key != "" {
+	if d.cred != "" {
+		if item, ok := a.credentialByID(d.cred); ok {
+			parts = append(parts, a.credentialLabelFor(m, item))
+		}
+	} else if d.key != "" {
 		parts = append(parts, m.VaultDefaultKey(d.key))
 	}
 	summary := m.VaultNoGroupDefaults()
@@ -855,8 +869,14 @@ func (a *app) effectiveHost(h store.Host) store.Host {
 	if err != nil {
 		effective = h
 	}
-	if item, ok := a.credentialByID(h.CredentialID); ok && item.Username != "" {
-		effective.Username = item.Username
+	if h.Auth == store.AuthCredential {
+		if item, ok := a.credentialByID(h.CredentialID); ok && item.Username != "" {
+			effective.Username = item.Username
+		}
+	} else if effective.Auth == store.AuthCredential && effective.Username == "" {
+		if item, ok := a.credentialByID(effective.CredentialID); ok && item.Username != "" {
+			effective.Username = item.Username
+		}
 	}
 	return effective
 }
@@ -1025,8 +1045,11 @@ func (a *app) inspectorView(c *ui.Context) {
 
 	auth := m.InspAuthPassword()
 	authFrom := ""
-	if item, ok := a.credentialByID(h.CredentialID); ok {
+	if item, ok := a.credentialByID(effective.CredentialID); ok {
 		auth = a.credentialLabelFor(m, item)
+		if h.Auth == store.AuthGroup && gd.credFrom != "" {
+			authFrom = gd.credFrom
+		}
 	} else if effective.Auth == store.AuthGroup || effective.Auth == store.AuthAgent {
 		auth = m.InspAuthAgent()
 	} else if effective.Auth == store.AuthKey {
@@ -1036,7 +1059,7 @@ func (a *app) inspectorView(c *ui.Context) {
 		}
 	}
 	userFrom := ""
-	if h.Username == "" && h.CredentialID == "" && gd.userFrom != "" {
+	if h.Username == "" && h.Auth != store.AuthCredential && gd.userFrom != "" {
 		userFrom = gd.userFrom
 	}
 	jumpFrom := ""
@@ -1104,6 +1127,10 @@ func (a *app) inspectorView(c *ui.Context) {
 					a.propRow(c, m.InspAddress(), effective.Target(), userFrom, true, t.Text)
 					ui.Divider(c)
 					a.propRow(c, m.InspAuth(), auth, authFrom, false, t.Text)
+					if h.ForwardAgent {
+						ui.Divider(c)
+						a.propRow(c, m.InspAgentForwarding(), m.InspEnabled(), "", false, t.Success)
+					}
 					if r := a.route(h); r != "" {
 						ui.Divider(c)
 						a.propRow(c, m.InspRoute(), m.InspViaRoute(r), jumpFrom, false, t.Accent)
@@ -1212,7 +1239,7 @@ func (a *app) vaultKeychainView(c *ui.Context) {
 			})
 			ui.Row(c).Gap(6).Children(func() {
 				ui.Button(c.Key("impKeyInline"), m.CredImportKey()).OnClick(func() { a.editCredential(store.Credential{IsKey: true}, false) })
-				ui.Button(c.Key("genKeyInline"), m.CredGenerateEd25519()).OnClick(func() { a.editCredential(store.Credential{IsKey: true}, true) })
+				ui.Button(c.Key("genKeyInline"), m.CredGenerateKey()).OnClick(func() { a.editCredential(store.Credential{IsKey: true}, true) })
 				ui.PrimaryButton(c.Key("newIdInline"), m.CredNewIdentity()).OnClick(func() { a.editCredential(store.Credential{}, false) })
 				ui.Button(c.Key("doneKeyInline"), m.CommonDone()).OnClick(func() { a.selectVaultSection("") })
 			})
@@ -1236,10 +1263,18 @@ func (a *app) vaultKeychainView(c *ui.Context) {
 								glyph(c, "key", iconKey, 15, t.Accent)
 							})
 							ui.Column(c).Grow(1).Gap(2).Children(func() {
-								ui.Text(c, item.Name).FontSize(13.5).FontWeight(600).SingleLine()
+								ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+									ui.Text(c, item.Name).FontSize(13.5).FontWeight(600).Grow(1).SingleLine()
+									if item.IsKey && item.Certificate != "" {
+										pill(c, m.CredCertBadge(), t.Accent.Alpha(0.16), t.Accent)
+									}
+								})
 								kind := m.CredKindIdentity()
 								if item.IsKey {
 									kind = m.CredKindKey()
+									if algo := publicKeyAlgorithmLabel(item.PublicKey); algo != "" {
+										kind += " · " + algo
+									}
 								} else if item.Username != "" {
 									kind = m.CredKindIdentityUser(item.Username)
 								}
@@ -1248,10 +1283,14 @@ func (a *app) vaultKeychainView(c *ui.Context) {
 						})
 						ui.Row(c).Gap(6).Wrap().Children(func() {
 							if item.IsKey {
+								ui.Button(c.Key("inst-"+item.ID), m.CredInstallEllipsis()).OnClick(func() { a.openInstallKey(item) })
 								ui.Button(c.Key("copy-"+item.ID), m.CredCopyPubKey()).OnClick(func() {
 									services.WriteClipboard(item.PublicKey)
 									a.toast = m.CredCopiedToast()
 								})
+								ui.Button(c.Key("exp-"+item.ID), m.CredExportEllipsis()).OnClick(func() { a.openExportKey(item) })
+							} else if item.KeyID == "" {
+								ui.Button(c.Key("copyPw-"+item.ID), m.CredCopyPassword()).OnClick(func() { a.copyCredentialPassword(services, item) })
 							}
 							ui.Button(c.Key("edit-"+item.ID), m.CommonEdit()).OnClick(func() { a.editCredential(item, false) })
 							ui.Button(c.Key("del-"+item.ID), m.CommonDelete()).OnClick(func() {
