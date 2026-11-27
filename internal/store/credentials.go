@@ -453,6 +453,8 @@ func (s *Store) migrate(ctx context.Context) error {
 		"tags":            "TEXT NOT NULL DEFAULT ''",
 		"color":           "TEXT NOT NULL DEFAULT ''",
 		"proxy_url":       "TEXT NOT NULL DEFAULT ''",
+		"proxy_id":        "TEXT NOT NULL DEFAULT ''",
+		"proxy_via_jump":  "INTEGER NOT NULL DEFAULT 0",
 		"sort_order":      "INTEGER NOT NULL DEFAULT 0",
 		"notes":           "TEXT NOT NULL DEFAULT ''",
 		"startup_command": "TEXT NOT NULL DEFAULT ''",
@@ -461,11 +463,19 @@ func (s *Store) migrate(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	for _, stmt := range []string{credentialSchema, `CREATE TABLE IF NOT EXISTS retired_secrets(ref TEXT PRIMARY KEY)`,
+	for _, stmt := range []string{
+		credentialSchema,
+		proxySchema,
+		`CREATE TABLE IF NOT EXISTS retired_secrets(ref TEXT PRIMARY KEY)`,
 		`CREATE TRIGGER IF NOT EXISTS adopt_new_secret AFTER INSERT ON credentials BEGIN DELETE FROM retired_secrets WHERE ref=new.secret_ref; END`,
 		`CREATE TRIGGER IF NOT EXISTS adopt_rotated_secret AFTER UPDATE OF secret_ref ON credentials BEGIN DELETE FROM retired_secrets WHERE ref=new.secret_ref; END`,
 		`CREATE TRIGGER IF NOT EXISTS rotate_credential AFTER UPDATE OF secret_ref ON credentials WHEN old.secret_ref<>'' AND old.secret_ref<>new.secret_ref BEGIN INSERT OR IGNORE INTO retired_secrets VALUES(old.secret_ref); END`,
-		`CREATE TRIGGER IF NOT EXISTS remove_credential AFTER DELETE ON credentials WHEN old.secret_ref<>'' BEGIN INSERT OR IGNORE INTO retired_secrets VALUES(old.secret_ref); END`} {
+		`CREATE TRIGGER IF NOT EXISTS remove_credential AFTER DELETE ON credentials WHEN old.secret_ref<>'' BEGIN INSERT OR IGNORE INTO retired_secrets VALUES(old.secret_ref); END`,
+		`CREATE TRIGGER IF NOT EXISTS adopt_new_proxy_secret AFTER INSERT ON proxies WHEN new.secret_ref<>'' BEGIN DELETE FROM retired_secrets WHERE ref=new.secret_ref; END`,
+		`CREATE TRIGGER IF NOT EXISTS adopt_rotated_proxy_secret AFTER UPDATE OF secret_ref ON proxies WHEN new.secret_ref<>'' BEGIN DELETE FROM retired_secrets WHERE ref=new.secret_ref; END`,
+		`CREATE TRIGGER IF NOT EXISTS rotate_proxy_secret AFTER UPDATE OF secret_ref ON proxies WHEN old.secret_ref<>'' AND old.secret_ref<>new.secret_ref BEGIN INSERT OR IGNORE INTO retired_secrets VALUES(old.secret_ref); END`,
+		`CREATE TRIGGER IF NOT EXISTS remove_proxy_secret AFTER DELETE ON proxies WHEN old.secret_ref<>'' BEGIN INSERT OR IGNORE INTO retired_secrets VALUES(old.secret_ref); END`,
+	} {
 		if _, err := s.db.Execute(ctx, stmt); err != nil {
 			return err
 		}
@@ -477,5 +487,7 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	return s.ensureColumns(ctx, "host_groups", map[string]string{
 		"credential_id": "TEXT NOT NULL DEFAULT ''",
+		"proxy_id":      "TEXT NOT NULL DEFAULT ''",
+		"proxy_url":     "TEXT NOT NULL DEFAULT ''",
 	})
 }

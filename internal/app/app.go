@@ -88,10 +88,12 @@ type app struct {
 	groups           store.Groups
 	groupPaths       map[string]string
 	credentials      []store.Credential
+	proxies          []store.Proxy
 	savedSnippets    []store.Snippet
 	savedForwards    []store.ForwardRule
 	hostForwards     map[string][]store.ForwardRule
 	library          *credentialDialog
+	proxyLibrary     *proxyDialog
 	grouping         groupDialog
 	hosts            []store.Host
 	selected         string // the ID of the host chosen in Vault
@@ -203,6 +205,11 @@ func (a *app) reload() {
 		a.loadErr = err.Error()
 		return
 	}
+	proxies, err := a.store.Proxies(context.Background())
+	if err != nil {
+		a.loadErr = err.Error()
+		return
+	}
 	snippets, err := a.store.Snippets(context.Background())
 	if err == nil {
 		a.savedSnippets = snippets
@@ -217,12 +224,13 @@ func (a *app) reload() {
 		a.hostForwards = byHost
 	}
 	a.credentials = items
+	a.proxies = proxies
 	a.groups = groups
 	a.groupPaths = make(map[string]string, len(groups))
 	for id := range groups {
 		a.groupPaths[id] = groups.Path(id)
 	}
-	if a.vaultSection != "" && a.vaultSection != "recent" && a.vaultSection != "keychain" && a.vaultSection != "snippets" && a.vaultSection != "forwards" {
+	if a.vaultSection != "" && a.vaultSection != "recent" && a.vaultSection != "keychain" && a.vaultSection != "snippets" && a.vaultSection != "forwards" && a.vaultSection != "proxies" {
 		if _, ok := groups[a.vaultSection]; !ok {
 			a.vaultSection = ""
 		}

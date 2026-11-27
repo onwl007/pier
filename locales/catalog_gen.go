@@ -394,6 +394,16 @@ func (msgs Messages) SidebarPortForwards() string {
 	return Catalog.Format(msgs.locale, "sidebarPortForwards", nil)
 }
 
+// SidebarProxies says "Proxies"
+// in the language the app shows.
+func SidebarProxies() string { return In(i18n.Locale()).SidebarProxies() }
+
+// SidebarProxies says "Proxies"
+// in the language of msgs.
+func (msgs Messages) SidebarProxies() string {
+	return Catalog.Format(msgs.locale, "sidebarProxies", nil)
+}
+
 // SidebarGroups says "Groups"
 // in the language the app shows.
 func SidebarGroups() string { return In(i18n.Locale()).SidebarGroups() }
@@ -984,6 +994,16 @@ func (msgs Messages) VaultDefaultVia(jump string) string {
 	return Catalog.Format(msgs.locale, "vaultDefaultVia", map[string]any{"jump": jump})
 }
 
+// VaultDefaultProxy says "proxy {proxy}"
+// in the language the app shows.
+func VaultDefaultProxy(proxy string) string { return In(i18n.Locale()).VaultDefaultProxy(proxy) }
+
+// VaultDefaultProxy says "proxy {proxy}"
+// in the language of msgs.
+func (msgs Messages) VaultDefaultProxy(proxy string) string {
+	return Catalog.Format(msgs.locale, "vaultDefaultProxy", map[string]any{"proxy": proxy})
+}
+
 // VaultDefaultKey says "key {path}"
 // in the language the app shows.
 func VaultDefaultKey(path string) string { return In(i18n.Locale()).VaultDefaultKey(path) }
@@ -1124,6 +1144,26 @@ func InspRoute() string { return In(i18n.Locale()).InspRoute() }
 // in the language of msgs.
 func (msgs Messages) InspRoute() string {
 	return Catalog.Format(msgs.locale, "inspRoute", nil)
+}
+
+// InspProxy says "Proxy"
+// in the language the app shows.
+func InspProxy() string { return In(i18n.Locale()).InspProxy() }
+
+// InspProxy says "Proxy"
+// in the language of msgs.
+func (msgs Messages) InspProxy() string {
+	return Catalog.Format(msgs.locale, "inspProxy", nil)
+}
+
+// InspProxyViaJump says "{proxy} (via jump)"
+// in the language the app shows.
+func InspProxyViaJump(proxy string) string { return In(i18n.Locale()).InspProxyViaJump(proxy) }
+
+// InspProxyViaJump says "{proxy} (via jump)"
+// in the language of msgs.
+func (msgs Messages) InspProxyViaJump(proxy string) string {
+	return Catalog.Format(msgs.locale, "inspProxyViaJump", map[string]any{"proxy": proxy})
 }
 
 // InspTags says "Tags"
@@ -1742,6 +1782,76 @@ func (msgs Messages) HostFormJumpDesc() string {
 	return Catalog.Format(msgs.locale, "hostFormJumpDesc", nil)
 }
 
+// HostFormAddHop says "+ Chain"
+// in the language the app shows.
+func HostFormAddHop() string { return In(i18n.Locale()).HostFormAddHop() }
+
+// HostFormAddHop says "+ Chain"
+// in the language of msgs.
+func (msgs Messages) HostFormAddHop() string {
+	return Catalog.Format(msgs.locale, "hostFormAddHop", nil)
+}
+
+// HostFormChainSteps says "Host chain"
+// in the language the app shows.
+func HostFormChainSteps() string { return In(i18n.Locale()).HostFormChainSteps() }
+
+// HostFormChainSteps says "Host chain"
+// in the language of msgs.
+func (msgs Messages) HostFormChainSteps() string {
+	return Catalog.Format(msgs.locale, "hostFormChainSteps", nil)
+}
+
+// HostFormAddStep says "Add step"
+// in the language the app shows.
+func HostFormAddStep() string { return In(i18n.Locale()).HostFormAddStep() }
+
+// HostFormAddStep says "Add step"
+// in the language of msgs.
+func (msgs Messages) HostFormAddStep() string {
+	return Catalog.Format(msgs.locale, "hostFormAddStep", nil)
+}
+
+// HostFormClearChain says "Clear"
+// in the language the app shows.
+func HostFormClearChain() string { return In(i18n.Locale()).HostFormClearChain() }
+
+// HostFormClearChain says "Clear"
+// in the language of msgs.
+func (msgs Messages) HostFormClearChain() string {
+	return Catalog.Format(msgs.locale, "hostFormClearChain", nil)
+}
+
+// HostFormStepMoveUp says "Move up"
+// in the language the app shows.
+func HostFormStepMoveUp() string { return In(i18n.Locale()).HostFormStepMoveUp() }
+
+// HostFormStepMoveUp says "Move up"
+// in the language of msgs.
+func (msgs Messages) HostFormStepMoveUp() string {
+	return Catalog.Format(msgs.locale, "hostFormStepMoveUp", nil)
+}
+
+// HostFormStepMoveDown says "Move down"
+// in the language the app shows.
+func HostFormStepMoveDown() string { return In(i18n.Locale()).HostFormStepMoveDown() }
+
+// HostFormStepMoveDown says "Move down"
+// in the language of msgs.
+func (msgs Messages) HostFormStepMoveDown() string {
+	return Catalog.Format(msgs.locale, "hostFormStepMoveDown", nil)
+}
+
+// HostFormStepRemove says "Remove step"
+// in the language the app shows.
+func HostFormStepRemove() string { return In(i18n.Locale()).HostFormStepRemove() }
+
+// HostFormStepRemove says "Remove step"
+// in the language of msgs.
+func (msgs Messages) HostFormStepRemove() string {
+	return Catalog.Format(msgs.locale, "hostFormStepRemove", nil)
+}
+
 // HostFormFirstHopProxy says "First-hop proxy"
 // in the language the app shows.
 func HostFormFirstHopProxy() string { return In(i18n.Locale()).HostFormFirstHopProxy() }
@@ -1750,6 +1860,56 @@ func HostFormFirstHopProxy() string { return In(i18n.Locale()).HostFormFirstHopP
 // in the language of msgs.
 func (msgs Messages) HostFormFirstHopProxy() string {
 	return Catalog.Format(msgs.locale, "hostFormFirstHopProxy", nil)
+}
+
+// HostFormProxySelect says "Proxy"
+// in the language the app shows.
+func HostFormProxySelect() string { return In(i18n.Locale()).HostFormProxySelect() }
+
+// HostFormProxySelect says "Proxy"
+// in the language of msgs.
+func (msgs Messages) HostFormProxySelect() string {
+	return Catalog.Format(msgs.locale, "hostFormProxySelect", nil)
+}
+
+// HostFormProxyNone says "None (direct)"
+// in the language the app shows.
+func HostFormProxyNone() string { return In(i18n.Locale()).HostFormProxyNone() }
+
+// HostFormProxyNone says "None (direct)"
+// in the language of msgs.
+func (msgs Messages) HostFormProxyNone() string {
+	return Catalog.Format(msgs.locale, "hostFormProxyNone", nil)
+}
+
+// HostFormProxyInherit says "Group default"
+// in the language the app shows.
+func HostFormProxyInherit() string { return In(i18n.Locale()).HostFormProxyInherit() }
+
+// HostFormProxyInherit says "Group default"
+// in the language of msgs.
+func (msgs Messages) HostFormProxyInherit() string {
+	return Catalog.Format(msgs.locale, "hostFormProxyInherit", nil)
+}
+
+// HostFormProxyCustom says "Custom URL…"
+// in the language the app shows.
+func HostFormProxyCustom() string { return In(i18n.Locale()).HostFormProxyCustom() }
+
+// HostFormProxyCustom says "Custom URL…"
+// in the language of msgs.
+func (msgs Messages) HostFormProxyCustom() string {
+	return Catalog.Format(msgs.locale, "hostFormProxyCustom", nil)
+}
+
+// HostFormProxyViaJump says "Use proxy inside jump host network (mid-chain)"
+// in the language the app shows.
+func HostFormProxyViaJump() string { return In(i18n.Locale()).HostFormProxyViaJump() }
+
+// HostFormProxyViaJump says "Use proxy inside jump host network (mid-chain)"
+// in the language of msgs.
+func (msgs Messages) HostFormProxyViaJump() string {
+	return Catalog.Format(msgs.locale, "hostFormProxyViaJump", nil)
 }
 
 // HostFormProxyURL says "Proxy URL"
@@ -2150,6 +2310,26 @@ func GroupsDefaultJump() string { return In(i18n.Locale()).GroupsDefaultJump() }
 // in the language of msgs.
 func (msgs Messages) GroupsDefaultJump() string {
 	return Catalog.Format(msgs.locale, "groupsDefaultJump", nil)
+}
+
+// GroupsDefaultProxy says "Default proxy"
+// in the language the app shows.
+func GroupsDefaultProxy() string { return In(i18n.Locale()).GroupsDefaultProxy() }
+
+// GroupsDefaultProxy says "Default proxy"
+// in the language of msgs.
+func (msgs Messages) GroupsDefaultProxy() string {
+	return Catalog.Format(msgs.locale, "groupsDefaultProxy", nil)
+}
+
+// GroupsInheritProxy says "Inherit"
+// in the language the app shows.
+func GroupsInheritProxy() string { return In(i18n.Locale()).GroupsInheritProxy() }
+
+// GroupsInheritProxy says "Inherit"
+// in the language of msgs.
+func (msgs Messages) GroupsInheritProxy() string {
+	return Catalog.Format(msgs.locale, "groupsInheritProxy", nil)
 }
 
 // GroupsInheritPlaceholder says "Inherit"
@@ -2630,6 +2810,238 @@ func LauncherCmdForwardsSub() string { return In(i18n.Locale()).LauncherCmdForwa
 // in the language of msgs.
 func (msgs Messages) LauncherCmdForwardsSub() string {
 	return Catalog.Format(msgs.locale, "launcherCmdForwardsSub", nil)
+}
+
+// LauncherCmdProxiesSub says "Manage reusable SOCKS5 and HTTP proxies"
+// in the language the app shows.
+func LauncherCmdProxiesSub() string { return In(i18n.Locale()).LauncherCmdProxiesSub() }
+
+// LauncherCmdProxiesSub says "Manage reusable SOCKS5 and HTTP proxies"
+// in the language of msgs.
+func (msgs Messages) LauncherCmdProxiesSub() string {
+	return Catalog.Format(msgs.locale, "launcherCmdProxiesSub", nil)
+}
+
+// ProxyTitle says "Proxies"
+// in the language the app shows.
+func ProxyTitle() string { return In(i18n.Locale()).ProxyTitle() }
+
+// ProxyTitle says "Proxies"
+// in the language of msgs.
+func (msgs Messages) ProxyTitle() string {
+	return Catalog.Format(msgs.locale, "proxyTitle", nil)
+}
+
+// ProxySubtitle says "Manage reusable SOCKS5 and HTTP proxies with credentials kept in the {keychain}."
+// in the language the app shows.
+func ProxySubtitle(keychain string) string { return In(i18n.Locale()).ProxySubtitle(keychain) }
+
+// ProxySubtitle says "Manage reusable SOCKS5 and HTTP proxies with credentials kept in the {keychain}."
+// in the language of msgs.
+func (msgs Messages) ProxySubtitle(keychain string) string {
+	return Catalog.Format(msgs.locale, "proxySubtitle", map[string]any{"keychain": keychain})
+}
+
+// ProxyNewBtn says "New proxy"
+// in the language the app shows.
+func ProxyNewBtn() string { return In(i18n.Locale()).ProxyNewBtn() }
+
+// ProxyNewBtn says "New proxy"
+// in the language of msgs.
+func (msgs Messages) ProxyNewBtn() string {
+	return Catalog.Format(msgs.locale, "proxyNewBtn", nil)
+}
+
+// ProxyEmptyTitle says "No saved proxies yet."
+// in the language the app shows.
+func ProxyEmptyTitle() string { return In(i18n.Locale()).ProxyEmptyTitle() }
+
+// ProxyEmptyTitle says "No saved proxies yet."
+// in the language of msgs.
+func (msgs Messages) ProxyEmptyTitle() string {
+	return Catalog.Format(msgs.locale, "proxyEmptyTitle", nil)
+}
+
+// ProxyEmptySub says "Save SOCKS5 or HTTP proxies (with optional username and password) to reuse across hosts and groups."
+// in the language the app shows.
+func ProxyEmptySub() string { return In(i18n.Locale()).ProxyEmptySub() }
+
+// ProxyEmptySub says "Save SOCKS5 or HTTP proxies (with optional username and password) to reuse across hosts and groups."
+// in the language of msgs.
+func (msgs Messages) ProxyEmptySub() string {
+	return Catalog.Format(msgs.locale, "proxyEmptySub", nil)
+}
+
+// ProxySecDetails says "PROXY SERVER"
+// in the language the app shows.
+func ProxySecDetails() string { return In(i18n.Locale()).ProxySecDetails() }
+
+// ProxySecDetails says "PROXY SERVER"
+// in the language of msgs.
+func (msgs Messages) ProxySecDetails() string {
+	return Catalog.Format(msgs.locale, "proxySecDetails", nil)
+}
+
+// ProxySecAuth says "PROXY AUTHENTICATION (OPTIONAL)"
+// in the language the app shows.
+func ProxySecAuth() string { return In(i18n.Locale()).ProxySecAuth() }
+
+// ProxySecAuth says "PROXY AUTHENTICATION (OPTIONAL)"
+// in the language of msgs.
+func (msgs Messages) ProxySecAuth() string {
+	return Catalog.Format(msgs.locale, "proxySecAuth", nil)
+}
+
+// ProxyName says "Name"
+// in the language the app shows.
+func ProxyName() string { return In(i18n.Locale()).ProxyName() }
+
+// ProxyName says "Name"
+// in the language of msgs.
+func (msgs Messages) ProxyName() string {
+	return Catalog.Format(msgs.locale, "proxyName", nil)
+}
+
+// ProxyNamePlaceholder says "Corp HTTP Gateway or Local Clash"
+// in the language the app shows.
+func ProxyNamePlaceholder() string { return In(i18n.Locale()).ProxyNamePlaceholder() }
+
+// ProxyNamePlaceholder says "Corp HTTP Gateway or Local Clash"
+// in the language of msgs.
+func (msgs Messages) ProxyNamePlaceholder() string {
+	return Catalog.Format(msgs.locale, "proxyNamePlaceholder", nil)
+}
+
+// ProxyProtocol says "Protocol"
+// in the language the app shows.
+func ProxyProtocol() string { return In(i18n.Locale()).ProxyProtocol() }
+
+// ProxyProtocol says "Protocol"
+// in the language of msgs.
+func (msgs Messages) ProxyProtocol() string {
+	return Catalog.Format(msgs.locale, "proxyProtocol", nil)
+}
+
+// ProxyAddress says "Host"
+// in the language the app shows.
+func ProxyAddress() string { return In(i18n.Locale()).ProxyAddress() }
+
+// ProxyAddress says "Host"
+// in the language of msgs.
+func (msgs Messages) ProxyAddress() string {
+	return Catalog.Format(msgs.locale, "proxyAddress", nil)
+}
+
+// ProxyAddressPlaceholder says "127.0.0.1 or proxy.internal"
+// in the language the app shows.
+func ProxyAddressPlaceholder() string { return In(i18n.Locale()).ProxyAddressPlaceholder() }
+
+// ProxyAddressPlaceholder says "127.0.0.1 or proxy.internal"
+// in the language of msgs.
+func (msgs Messages) ProxyAddressPlaceholder() string {
+	return Catalog.Format(msgs.locale, "proxyAddressPlaceholder", nil)
+}
+
+// ProxyPort says "Port"
+// in the language the app shows.
+func ProxyPort() string { return In(i18n.Locale()).ProxyPort() }
+
+// ProxyPort says "Port"
+// in the language of msgs.
+func (msgs Messages) ProxyPort() string {
+	return Catalog.Format(msgs.locale, "proxyPort", nil)
+}
+
+// ProxyUsername says "Username"
+// in the language the app shows.
+func ProxyUsername() string { return In(i18n.Locale()).ProxyUsername() }
+
+// ProxyUsername says "Username"
+// in the language of msgs.
+func (msgs Messages) ProxyUsername() string {
+	return Catalog.Format(msgs.locale, "proxyUsername", nil)
+}
+
+// ProxyPassword says "Password"
+// in the language the app shows.
+func ProxyPassword() string { return In(i18n.Locale()).ProxyPassword() }
+
+// ProxyPassword says "Password"
+// in the language of msgs.
+func (msgs Messages) ProxyPassword() string {
+	return Catalog.Format(msgs.locale, "proxyPassword", nil)
+}
+
+// ProxyKeepPasswordPlaceholder says "Leave blank to keep current password"
+// in the language the app shows.
+func ProxyKeepPasswordPlaceholder() string { return In(i18n.Locale()).ProxyKeepPasswordPlaceholder() }
+
+// ProxyKeepPasswordPlaceholder says "Leave blank to keep current password"
+// in the language of msgs.
+func (msgs Messages) ProxyKeepPasswordPlaceholder() string {
+	return Catalog.Format(msgs.locale, "proxyKeepPasswordPlaceholder", nil)
+}
+
+// ProxyClearPasswordBtn says "Clear password"
+// in the language the app shows.
+func ProxyClearPasswordBtn() string { return In(i18n.Locale()).ProxyClearPasswordBtn() }
+
+// ProxyClearPasswordBtn says "Clear password"
+// in the language of msgs.
+func (msgs Messages) ProxyClearPasswordBtn() string {
+	return Catalog.Format(msgs.locale, "proxyClearPasswordBtn", nil)
+}
+
+// ProxySaveBtn says "Save proxy"
+// in the language the app shows.
+func ProxySaveBtn() string { return In(i18n.Locale()).ProxySaveBtn() }
+
+// ProxySaveBtn says "Save proxy"
+// in the language of msgs.
+func (msgs Messages) ProxySaveBtn() string {
+	return Catalog.Format(msgs.locale, "proxySaveBtn", nil)
+}
+
+// ProxyDeleteConfirm says "Delete proxy “{name}”?"
+// in the language the app shows.
+func ProxyDeleteConfirm(name string) string { return In(i18n.Locale()).ProxyDeleteConfirm(name) }
+
+// ProxyDeleteConfirm says "Delete proxy “{name}”?"
+// in the language of msgs.
+func (msgs Messages) ProxyDeleteConfirm(name string) string {
+	return Catalog.Format(msgs.locale, "proxyDeleteConfirm", map[string]any{"name": name})
+}
+
+// ProxyDeleteBtn says "Delete proxy"
+// in the language the app shows.
+func ProxyDeleteBtn() string { return In(i18n.Locale()).ProxyDeleteBtn() }
+
+// ProxyDeleteBtn says "Delete proxy"
+// in the language of msgs.
+func (msgs Messages) ProxyDeleteBtn() string {
+	return Catalog.Format(msgs.locale, "proxyDeleteBtn", nil)
+}
+
+// ProxyAuthBadge says "AUTH"
+// in the language the app shows.
+func ProxyAuthBadge() string { return In(i18n.Locale()).ProxyAuthBadge() }
+
+// ProxyAuthBadge says "AUTH"
+// in the language of msgs.
+func (msgs Messages) ProxyAuthBadge() string {
+	return Catalog.Format(msgs.locale, "proxyAuthBadge", nil)
+}
+
+// ProxyKindLabel says "{proto} · {name} ({endpoint})"
+// in the language the app shows.
+func ProxyKindLabel(proto string, name string, endpoint string) string {
+	return In(i18n.Locale()).ProxyKindLabel(proto, name, endpoint)
+}
+
+// ProxyKindLabel says "{proto} · {name} ({endpoint})"
+// in the language of msgs.
+func (msgs Messages) ProxyKindLabel(proto string, name string, endpoint string) string {
+	return Catalog.Format(msgs.locale, "proxyKindLabel", map[string]any{"proto": proto, "name": name, "endpoint": endpoint})
 }
 
 // LauncherCmdSFTP says "SFTP files"

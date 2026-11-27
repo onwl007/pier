@@ -21,10 +21,11 @@ const (
 )
 
 type groupDefaults struct {
-	user, userFrom string
-	cred, credFrom string
-	key, keyFrom   string
-	jump, jumpFrom string
+	user, userFrom   string
+	cred, credFrom   string
+	key, keyFrom     string
+	jump, jumpFrom   string
+	proxy, proxyFrom string
 }
 
 func (a *app) groupLineage(id string) []store.Group {
@@ -96,8 +97,25 @@ func (a *app) resolveGroupDefaults(groupID string) groupDefaults {
 		if d.jump == "" && g.JumpID != "" {
 			if g.JumpID == store.DirectJump {
 				d.jump, d.jumpFrom = "Direct", g.Name
-			} else if j, ok := a.hostByID(g.JumpID); ok {
-				d.jump, d.jumpFrom = j.Title(), g.Name
+			} else if steps := store.SplitJumpIDs(g.JumpID); len(steps) > 0 {
+				var names []string
+				for _, stepID := range steps {
+					if j, ok := a.hostByID(stepID); ok {
+						names = append(names, j.Title())
+					}
+				}
+				if len(names) > 0 {
+					d.jump, d.jumpFrom = strings.Join(names, " → "), g.Name
+				}
+			}
+		}
+		if d.proxy == "" && (g.ProxyID != "" || g.ProxyURL != "") {
+			if g.ProxyURL == store.DirectProxy {
+				d.proxy, d.proxyFrom = "Direct", g.Name
+			} else if p, ok := a.proxyByID(g.ProxyID); ok {
+				d.proxy, d.proxyFrom = a.proxyLabelFor(a.msg(nil), p), g.Name
+			} else if g.ProxyURL != "" {
+				d.proxy, d.proxyFrom = g.ProxyURL, g.Name
 			}
 		}
 	}
@@ -132,6 +150,16 @@ func (a *app) selectVaultSection(sec string) {
 		if a.store != nil {
 			if err := a.store.RetryCredentialCleanup(context.Background()); err != nil {
 				a.library.err = err.Error()
+			}
+		}
+	}
+	if sec == "proxies" {
+		if a.proxyLibrary == nil {
+			a.proxyLibrary = &proxyDialog{}
+		}
+		if a.store != nil {
+			if err := a.store.RetryCredentialCleanup(context.Background()); err != nil {
+				a.proxyLibrary.err = err.Error()
 			}
 		}
 	}
@@ -221,6 +249,9 @@ func (a *app) sidebar(c *ui.Context) {
 					a.sidebarNavRow(c, "navForwards", "Vault port forwards", m.SidebarPortForwards(), "arrow.up.right", iconForward,
 						a.active == -1 && a.vaultSection == "forwards", fwdBadge, fwdBg,
 						func() { a.selectVaultSection("forwards") })
+					a.sidebarNavRow(c, "navProxies", m.SidebarProxies(), m.SidebarProxies(), "network", iconLink,
+						a.active == -1 && a.vaultSection == "proxies", fmt.Sprintf("%d", len(a.proxies)), ui.Transparent,
+						func() { a.selectVaultSection("proxies") })
 				})
 
 				ui.Column(c.Key("secGroups")).Gap(2).Children(func() {
@@ -403,6 +434,9 @@ func (a *app) home(c *ui.Context) {
 		return
 	case "forwards":
 		a.vaultForwardsView(c)
+		return
+	case "proxies":
+		a.vaultProxiesView(c)
 		return
 	}
 
@@ -739,6 +773,9 @@ func (a *app) groupDefaultsBar(c *ui.Context, g store.Group) {
 	if d.jump != "" && d.jump != "Direct" {
 		parts = append(parts, m.VaultDefaultVia(d.jump))
 	}
+	if d.proxy != "" && d.proxy != "Direct" {
+		parts = append(parts, m.VaultDefaultProxy(d.proxy))
+	}
 	if d.cred != "" {
 		if item, ok := a.credentialByID(d.cred); ok {
 			parts = append(parts, a.credentialLabelFor(m, item))
@@ -932,6 +969,17 @@ func (a *app) attachHostBehavior(c *ui.Context, row ui.Element, h store.Host) (s
 	return selected, dragOver
 }
 
+func (a *app) shortJumpLabel(h store.Host) string {
+	_, chain, err := a.groups.Route(a.hosts, h)
+	if err != nil || len(chain) == 0 {
+		return ""
+	}
+	if len(chain) == 1 {
+		return "↗ " + chain[0].Title()
+	}
+	return fmt.Sprintf("↗ %s → %s", chain[0].Title(), chain[len(chain)-1].Title())
+}
+
 func (a *app) hostCard(c *ui.Context, h store.Host) {
 	t := c.Theme()
 	p := palette(t)
@@ -957,12 +1005,7 @@ func (a *app) hostCard(c *ui.Context, h store.Host) {
 		icCol = marker
 	}
 
-	jumpLabel := ""
-	if effective.JumpID != "" {
-		if j, ok := a.hostByID(effective.JumpID); ok {
-			jumpLabel = "↗ " + j.Title()
-		}
-	}
+	jumpLabel := a.shortJumpLabel(h)
 
 	card.Children(func() {
 		ui.Box(c).Size(36, 36).Radius(9).Background(tileBg).Center().Shrink(0).Children(func() {
@@ -1014,12 +1057,7 @@ func (a *app) hostListRow(c *ui.Context, h store.Host) {
 	if col, ok := markerColors[h.Color]; ok {
 		dotCol = col
 	}
-	jumpLabel := ""
-	if effective.JumpID != "" {
-		if j, ok := a.hostByID(effective.JumpID); ok {
-			jumpLabel = "↗ " + j.Title()
-		}
-	}
+	jumpLabel := a.shortJumpLabel(h)
 
 	row.Children(func() {
 		dot(c, 7, dotCol)
@@ -1065,6 +1103,21 @@ func (a *app) inspectorView(c *ui.Context) {
 	jumpFrom := ""
 	if h.JumpID == "" && gd.jumpFrom != "" && gd.jump != "Direct" {
 		jumpFrom = gd.jumpFrom
+	}
+	proxyDisplay := ""
+	proxyFrom := ""
+	if px, ok := a.proxyByID(effective.ProxyID); ok {
+		proxyDisplay = a.proxyLabelFor(m, px)
+	} else if effective.ProxyURL != "" {
+		proxyDisplay = effective.ProxyURL
+	}
+	if proxyDisplay != "" {
+		if h.ProxyID == "" && h.ProxyURL == "" && gd.proxyFrom != "" && gd.proxy != "Direct" {
+			proxyFrom = gd.proxyFrom
+		}
+		if h.ProxyViaJump && a.route(h) != "" {
+			proxyDisplay = m.InspProxyViaJump(proxyDisplay)
+		}
 	}
 
 	tileBg := t.Surface
@@ -1134,6 +1187,10 @@ func (a *app) inspectorView(c *ui.Context) {
 					if r := a.route(h); r != "" {
 						ui.Divider(c)
 						a.propRow(c, m.InspRoute(), m.InspViaRoute(r), jumpFrom, false, t.Accent)
+					}
+					if proxyDisplay != "" {
+						ui.Divider(c)
+						a.propRow(c, m.InspProxy(), proxyDisplay, proxyFrom, true, t.Text)
 					}
 					if h.Tags != "" {
 						ui.Divider(c)

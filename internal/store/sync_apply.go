@@ -66,6 +66,11 @@ func decodeChanges(changes []syncRecord) (backupData, error) {
 			err = json.Unmarshal(r.Value, &c)
 			id = c.Credential.ID
 			b.Credentials = append(b.Credentials, c)
+		case "proxy":
+			var p backupProxy
+			err = json.Unmarshal(r.Value, &p)
+			id = p.Proxy.ID
+			b.Proxies = append(b.Proxies, p)
 		case "forward":
 			var f ForwardRule
 			err = json.Unmarshal(r.Value, &f)
@@ -101,6 +106,14 @@ func validateSyncLinks(records map[recordID]syncRecord) error {
 	for _, item := range b.Credentials {
 		keys[item.Credential.ID] = item.Credential
 	}
+	proxies := map[string]Proxy{}
+	for _, item := range b.Proxies {
+		proxies[item.Proxy.ID] = item.Proxy
+	}
+	liveHosts := make([]Host, 0, len(b.Hosts))
+	for _, item := range b.Hosts {
+		liveHosts = append(liveHosts, item.Host)
+	}
 	for _, item := range b.Credentials {
 		c := item.Credential
 		if c.KeyID != "" && !keys[c.KeyID].IsKey {
@@ -114,14 +127,24 @@ func validateSyncLinks(records map[recordID]syncRecord) error {
 		if g.CredentialID != "" && keys[g.CredentialID].ID == "" {
 			return fmt.Errorf("group %q references a missing credential", g.Name)
 		}
+		if g.ProxyID != "" && proxies[g.ProxyID].ID == "" {
+			return fmt.Errorf("group %q references a missing proxy", g.Name)
+		}
 	}
 	for _, item := range b.Hosts {
 		h := item.Host
-		if _, err := b.Groups.Effective(h); err != nil {
+		eff, err := b.Groups.Effective(h)
+		if err != nil {
+			return fmt.Errorf("host %q: %w", h.Title(), err)
+		}
+		if _, _, err := b.Groups.Route(liveHosts, h); err != nil {
 			return fmt.Errorf("host %q: %w", h.Title(), err)
 		}
 		if h.Auth == AuthCredential && keys[h.CredentialID].ID == "" {
 			return fmt.Errorf("host %q references a missing credential", h.Title())
+		}
+		if (h.ProxyID != "" && proxies[h.ProxyID].ID == "") || (eff.ProxyID != "" && proxies[eff.ProxyID].ID == "") {
+			return fmt.Errorf("host %q references a missing proxy", h.Title())
 		}
 	}
 	return nil

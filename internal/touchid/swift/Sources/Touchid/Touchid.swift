@@ -15,6 +15,6 @@ final class TouchIDAuthenticator: Authenticator {
         guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil),
               context.biometryType == .touchID else { return false }
         return try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                                                localizedReason: "Unlock MyGoTerm")
+                                                localizedReason: "Unlock Pier")
     }
 }

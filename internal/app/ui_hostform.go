@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,7 +25,9 @@ const (
 
 // hostForm is the dialog adding or editing a host.
 type hostForm struct {
+	proxyChoice    string
 	proxyURL       string
+	proxyViaJump   bool
 	credential     string
 	open           bool
 	host           store.Host // what is edited; ID "" for a new host
@@ -40,6 +43,9 @@ type hostForm struct {
 	keyPath        string
 	group          string
 	jump           string // the jump host's option, noJump for none
+	chainMode      bool
+	chain          []string
+	nextStep       string
 	startupCommand string
 	env            string
 	notes          string
@@ -56,15 +62,50 @@ var markerColors = map[string]ui.Color{
 
 const noJump = "None (connect directly)"
 
+func (a *app) hostProxyOptions(hasGroups bool) ([]string, map[string]string) {
+	m := a.msg(nil)
+	var labels []string
+	modes := map[string]string{}
+	if hasGroups {
+		inh := m.HostFormProxyInherit()
+		labels = append(labels, inh)
+		modes[inh] = ""
+	}
+	none := m.HostFormProxyNone()
+	labels = append(labels, none)
+	if hasGroups {
+		modes[none] = store.DirectProxy
+	} else {
+		modes[none] = ""
+	}
+	for _, p := range a.proxies {
+		lbl := a.proxyLabelFor(m, p)
+		for slices.Contains(labels, lbl) {
+			lbl += " "
+		}
+		labels = append(labels, lbl)
+		modes[lbl] = "id:" + p.ID
+	}
+	custom := m.HostFormProxyCustom()
+	labels = append(labels, custom)
+	modes[custom] = "custom"
+	return labels, modes
+}
+
 func (a *app) newHost() {
 	m := a.msg(nil)
+	proxyChoice := m.HostFormProxyNone()
+	if len(a.groups) > 0 {
+		proxyChoice = m.HostFormProxyInherit()
+	}
 	a.form = hostForm{
-		credential: m.CredHostLogin(),
-		open:       true,
-		color:      m.ColorNone(),
-		port:       "22",
-		jump:       m.HostFormNoJump(),
-		group:      m.GroupsNoGroup(),
+		proxyChoice: proxyChoice,
+		credential:  m.CredHostLogin(),
+		open:        true,
+		color:       m.ColorNone(),
+		port:        "22",
+		jump:        m.HostFormNoJump(),
+		group:       m.GroupsNoGroup(),
 	}
 	if len(a.groups) > 0 {
 		a.form.jump = m.GroupsInheritJump()
@@ -86,10 +127,7 @@ func (a *app) jumpOptions(h store.Host) (labels, ids []string) {
 				continue
 			}
 		}
-		label := j.Title()
-		if t := j.Target(); t != label {
-			label += " (" + t + ")"
-		}
+		label := a.hostOptionLabel(j)
 		for label == inherit || slices.Contains(labels, label) {
 			label += " "
 		}
@@ -98,13 +136,115 @@ func (a *app) jumpOptions(h store.Host) (labels, ids []string) {
 	return labels, ids
 }
 
+func (a *app) hostOptionLabel(h store.Host) string {
+	label := h.Title()
+	if t := a.effectiveHost(h).Target(); t != label {
+		label += " (" + t + ")"
+	}
+	return label
+}
+
+func (a *app) chainCandidateOptions(excludeHostID string, current []string) (labels, ids []string) {
+	for _, j := range a.hosts {
+		if j.ID == excludeHostID && excludeHostID != "" {
+			continue
+		}
+		if slices.Contains(current, j.ID) {
+			continue
+		}
+		if len(current) == 0 && excludeHostID != "" {
+			if _, chain, err := a.groups.Route(a.hosts, j); err != nil ||
+				slices.ContainsFunc(chain, func(x store.Host) bool { return x.ID == excludeHostID }) {
+				continue
+			}
+		}
+		lbl := a.hostOptionLabel(j)
+		for slices.Contains(labels, lbl) {
+			lbl += " "
+		}
+		labels = append(labels, lbl)
+		ids = append(ids, j.ID)
+	}
+	return labels, ids
+}
+
+func (a *app) chainEditor(c *ui.Context, keyPrefix, excludeHostID string, chain *[]string, nextStep *string, onClear func()) {
+	t := c.Theme()
+	p := palette(t)
+	m := a.msg(c)
+	candidates, candIDs := a.chainCandidateOptions(excludeHostID, *chain)
+	if len(candidates) > 0 && !slices.Contains(candidates, *nextStep) {
+		*nextStep = candidates[0]
+	}
+	ui.Column(c.Key(keyPrefix+"-chainBox")).Gap(6).Children(func() {
+		for idx, id := range *chain {
+			stepIdx := idx
+			stepLabel := id
+			if hop, ok := a.hostByID(id); ok {
+				stepLabel = a.hostOptionLabel(hop)
+			}
+			ui.Row(c.Key(fmt.Sprintf("%s-step-%d-%s", keyPrefix, stepIdx, id))).Padding(5, 8).Gap(6).Radius(7).Background(p.elevated).Border(1, p.border).AlignItems(ui.Center).Children(func() {
+				pill(c, strconv.Itoa(stepIdx+1), p.accentSoft, t.Accent)
+				ui.Text(c, stepLabel).FontSize(12).FontWeight(500).Grow(1).SingleLine()
+				ui.Button(c.Key(fmt.Sprintf("%s-up-%d", keyPrefix, stepIdx)), "↑").Tooltip(m.HostFormStepMoveUp()).Disabled(stepIdx == 0).OnClick(func() {
+					s := *chain
+					s[stepIdx-1], s[stepIdx] = s[stepIdx], s[stepIdx-1]
+				})
+				ui.Button(c.Key(fmt.Sprintf("%s-dn-%d", keyPrefix, stepIdx)), "↓").Tooltip(m.HostFormStepMoveDown()).Disabled(stepIdx == len(*chain)-1).OnClick(func() {
+					s := *chain
+					s[stepIdx+1], s[stepIdx] = s[stepIdx], s[stepIdx+1]
+				})
+				ui.Button(c.Key(fmt.Sprintf("%s-rm-%d", keyPrefix, stepIdx)), "✕").Tooltip(m.HostFormStepRemove()).OnClick(func() {
+					*chain = slices.Delete(*chain, stepIdx, stepIdx+1)
+					if len(*chain) == 0 && onClear != nil {
+						onClear()
+					}
+				})
+			})
+		}
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			if len(candidates) > 0 {
+				ui.Select(c.Key(keyPrefix+"-nextStep"), nextStep, candidates).Grow(1)
+				ui.Button(c.Key(keyPrefix+"-addStep"), m.HostFormAddStep()).OnClick(func() {
+					if i := slices.Index(candidates, *nextStep); i >= 0 {
+						*chain = append(*chain, candIDs[i])
+					}
+				})
+			} else {
+				ui.Spacer(c)
+			}
+			if onClear != nil {
+				ui.Button(c.Key(keyPrefix+"-clearChain"), m.HostFormClearChain()).OnClick(onClear)
+			}
+		})
+	})
+}
+
 func (a *app) editHost(h store.Host) {
 	m := a.msg(nil)
+	hasGroups := len(a.groups) > 0 || h.GroupID != ""
+	proxyChoice := m.HostFormProxyNone()
+	if hasGroups {
+		proxyChoice = m.HostFormProxyInherit()
+	}
+	proxyURL := h.ProxyURL
+	if h.ProxyURL == store.DirectProxy {
+		proxyChoice = m.HostFormProxyNone()
+		proxyURL = ""
+	} else if p, ok := a.proxyByID(h.ProxyID); ok {
+		proxyChoice = a.proxyLabelFor(m, p)
+		proxyURL = ""
+	} else if h.ProxyURL != "" {
+		proxyChoice = m.HostFormProxyCustom()
+	}
+
 	f := hostForm{
+		proxyChoice:    proxyChoice,
+		proxyURL:       proxyURL,
+		proxyViaJump:   h.ProxyViaJump,
 		credential:     m.CredHostLogin(),
 		open:           true,
 		host:           h,
-		proxyURL:       h.ProxyURL,
 		label:          h.Label,
 		tags:           h.Tags,
 		color:          colorLabel(m, cmp.Or(h.Color, "None")),
@@ -122,12 +262,20 @@ func (a *app) editHost(h store.Host) {
 	if len(a.groups) > 0 {
 		f.jump = m.GroupsInheritJump()
 	}
-	labels, ids := a.jumpOptions(h)
-	if i := slices.Index(ids, h.JumpID); i > 0 {
-		f.jump = labels[i]
-	}
-	if h.JumpID == store.DirectJump {
-		f.jump = m.HostFormNoJump()
+	steps := store.SplitJumpIDs(h.JumpID)
+	if len(steps) >= 2 {
+		f.chainMode = true
+		f.chain = steps
+	} else {
+		labels, ids := a.jumpOptions(h)
+		if len(steps) == 1 {
+			if i := slices.Index(ids, steps[0]); i > 0 {
+				f.jump = labels[i]
+			}
+		}
+		if h.JumpID == store.DirectJump {
+			f.jump = m.HostFormNoJump()
+		}
 	}
 	if item, ok := a.credentialByID(h.CredentialID); ok {
 		f.credential = a.credentialLabelFor(m, item)
@@ -163,13 +311,34 @@ func (a *app) saveHost() bool {
 		}
 	}
 	h.Tags = strings.Join(tags, ", ")
-	h.ProxyURL = strings.TrimSpace(f.proxyURL)
-	if h.ProxyURL != "" {
+	_, groups := a.groupOptions("")
+	h.GroupID = groups[f.group]
+
+	hasProxySelector := len(a.proxies) > 0 || len(a.groups) > 0
+	rawURL := strings.TrimSpace(f.proxyURL)
+	h.ProxyID, h.ProxyURL = "", ""
+	if !hasProxySelector {
+		h.ProxyURL = rawURL
+	} else {
+		_, proxyModes := a.hostProxyOptions(len(a.groups) > 0)
+		mode := proxyModes[f.proxyChoice]
+		switch {
+		case strings.HasPrefix(mode, "id:"):
+			h.ProxyID = strings.TrimPrefix(mode, "id:")
+		case mode == "custom" || rawURL != "":
+			h.ProxyURL = rawURL
+		case mode == store.DirectProxy && h.GroupID != "":
+			h.ProxyURL = store.DirectProxy
+		}
+	}
+	if h.ProxyURL != "" && h.ProxyURL != store.DirectProxy {
 		if _, err := sshx.ParseProxy(h.ProxyURL); err != nil {
 			f.err = err.Error()
 			return false
 		}
 	}
+	h.ProxyViaJump = f.proxyViaJump
+
 	h.Color = colorFromLabel(m, f.color)
 	if h.Color == "None" {
 		h.Color = ""
@@ -214,15 +383,17 @@ func (a *app) saveHost() bool {
 	if h.CredentialID == "" && f.auth == formGroup {
 		h.Auth = store.AuthGroup
 	}
-	_, groups := a.groupOptions("")
-	h.GroupID = groups[f.group]
-	labels, ids := a.jumpOptions(h)
 	h.JumpID = ""
-	if i := slices.Index(labels, f.jump); i > 0 {
-		h.JumpID = ids[i]
-	}
-	if (f.jump == noJump || f.jump == m.HostFormNoJump()) && h.GroupID != "" {
-		h.JumpID = store.DirectJump
+	if f.chainMode && len(f.chain) > 0 {
+		h.JumpID = store.JoinJumpIDs(f.chain)
+	} else {
+		labels, ids := a.jumpOptions(h)
+		if i := slices.Index(labels, f.jump); i > 0 {
+			h.JumpID = ids[i]
+		}
+		if (f.jump == noJump || f.jump == m.HostFormNoJump()) && h.GroupID != "" {
+			h.JumpID = store.DirectJump
+		}
 	}
 	if _, _, err := a.groups.Route(a.hosts, h); err != nil {
 		f.err = err.Error()
@@ -364,16 +535,77 @@ func (a *app) hostFormView(c *ui.Context) {
 					})
 					insetCard(c, m.HostFormSecRouting(), func() {
 						ui.Form(c, func() {
-							ui.Field(c, m.HostFormJumpHost(), func() {
-								labels, _ := a.jumpOptions(f.host)
+							hasJump := false
+							if f.chainMode {
+								hasJump = len(f.chain) > 0
+								ui.Field(c, m.HostFormChainSteps(), func() {
+									a.chainEditor(c, "hf", f.host.ID, &f.chain, &f.nextStep, func() {
+										f.chainMode = false
+										f.chain = nil
+										f.jump = m.HostFormNoJump()
+									})
+								}).Description(m.HostFormJumpDesc())
+							} else {
+								labels, ids := a.jumpOptions(f.host)
+								selectLabels := labels
 								if len(a.groups) > 0 {
-									labels = append([]string{m.GroupsInheritJump()}, labels...)
+									selectLabels = append([]string{m.GroupsInheritJump()}, labels...)
 								}
-								ui.Select(c.Key("jump"), &f.jump, labels)
-							}).Description(m.HostFormJumpDesc())
-							ui.Field(c, m.HostFormFirstHopProxy(), func() {
-								ui.TextInput(c.Key("proxy"), &f.proxyURL).Label(m.HostFormProxyURL()).Placeholder(m.HostFormProxyPlaceholder())
-							})
+								selectedHopID := ""
+								if i := slices.Index(labels, f.jump); i > 0 {
+									selectedHopID = ids[i]
+									hasJump = true
+								} else if f.jump == m.GroupsInheritJump() {
+									_, groupMap := a.groupOptions("")
+									if gd := a.resolveGroupDefaults(groupMap[f.group]); gd.jump != "" && gd.jump != "Direct" {
+										hasJump = true
+									}
+								}
+								ui.Field(c, m.HostFormJumpHost(), func() {
+									ui.Row(c).Gap(6).Children(func() {
+										ui.Select(c.Key("jump"), &f.jump, selectLabels).Grow(1)
+										if selectedHopID != "" && len(labels) > 2 {
+											ui.Button(c.Key("addHopBtn"), m.HostFormAddHop()).OnClick(func() {
+												f.chainMode = true
+												f.chain = []string{selectedHopID}
+											})
+										}
+									})
+								}).Description(m.HostFormJumpDesc())
+							}
+
+							hasProxySelector := len(a.proxies) > 0 || len(a.groups) > 0
+							hasActiveProxy := false
+							if !hasProxySelector {
+								hasActiveProxy = strings.TrimSpace(f.proxyURL) != ""
+								ui.Field(c, m.HostFormFirstHopProxy(), func() {
+									ui.TextInput(c.Key("proxy"), &f.proxyURL).Label(m.HostFormProxyURL()).Placeholder(m.HostFormProxyPlaceholder())
+								})
+							} else {
+								proxyLabels, proxyModes := a.hostProxyOptions(len(a.groups) > 0)
+								if !slices.Contains(proxyLabels, f.proxyChoice) {
+									f.proxyChoice = proxyLabels[0]
+								}
+								mode := proxyModes[f.proxyChoice]
+								ui.Field(c, m.HostFormProxySelect(), func() {
+									ui.Select(c.Key("proxyChoice"), &f.proxyChoice, proxyLabels).OnChange(func() {
+										if proxyModes[f.proxyChoice] != "custom" {
+											f.proxyURL = ""
+										}
+									})
+								})
+								if mode == "custom" || strings.TrimSpace(f.proxyURL) != "" {
+									hasActiveProxy = strings.TrimSpace(f.proxyURL) != ""
+									ui.Field(c, m.HostFormFirstHopProxy(), func() {
+										ui.TextInput(c.Key("proxy"), &f.proxyURL).Label(m.HostFormProxyURL()).Placeholder(m.HostFormProxyPlaceholder())
+									})
+								} else if strings.HasPrefix(mode, "id:") {
+									hasActiveProxy = true
+								}
+							}
+							if hasJump && hasActiveProxy {
+								ui.Checkbox(c.Key("proxyViaJump"), &f.proxyViaJump, m.HostFormProxyViaJump())
+							}
 						})
 					})
 					insetCard(c, m.HostFormSecExtras(), func() {

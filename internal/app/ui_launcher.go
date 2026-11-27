@@ -168,6 +168,7 @@ func (a *app) launcherView(c *ui.Context) {
 				launcherCommand{kindAction, m.SidebarSettings(), m.LauncherCmdSettingsSub(), kbdOf(","), "settings language theme", a.openSettings},
 				launcherCommand{kindAction, m.GroupsTitle(), m.LauncherCmdGroupsSub(), "", "host groups", a.openGroups},
 				launcherCommand{kindAction, m.CredTitle(), m.LauncherCmdCredsSub(), "", "keys identities keychain credentials", a.openCredentials},
+				launcherCommand{kindAction, m.ProxyTitle(), m.LauncherCmdProxiesSub(), "", "proxies socks5 http gateway", a.openProxies},
 				launcherCommand{kindAction, m.TabPortForwards(), m.LauncherCmdForwardsSub(), "", "port forwards tunnels", a.openForwards},
 				launcherCommand{kindAction, m.LauncherCmdSFTP(), m.LauncherCmdSFTPSub(), "", "sftp files", a.openFiles},
 			)

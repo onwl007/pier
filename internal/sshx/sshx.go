@@ -25,7 +25,12 @@ import (
 
 // Target is what to connect to and how to authenticate.
 type Target struct {
-	ProxyURL     string
+	ProxyURL        string
+	ProxyAuth       *ProxyAuth
+	ProxyCredential func(context.Context) (string, ProxyAuth, error)
+	// ProxyViaJump, when true and Jumps is non-empty, dials ProxyURL/ProxyCredential
+	// through the last jump host's network rather than using it as a first-hop proxy.
+	ProxyViaJump bool
 	RequireAgent bool // report an unavailable agent when explicitly selected
 	// KeepAliveInterval defaults to 30 seconds. Zero disables keep-alive.
 	KeepAliveInterval *time.Duration
@@ -135,7 +140,52 @@ func Connect(ctx context.Context, t Target, cols, rows int) (*Session, error) {
 	return s, nil
 }
 
+func prepareHopProxies(t *Target) {
+	if len(t.Jumps) == 0 || t.ProxyViaJump {
+		return
+	}
+	if t.ProxyURL != "" || t.ProxyCredential != nil {
+		t.Jumps[0].ProxyURL = t.ProxyURL
+		t.Jumps[0].ProxyAuth = t.ProxyAuth
+		t.Jumps[0].ProxyCredential = t.ProxyCredential
+		t.ProxyURL = ""
+		t.ProxyAuth = nil
+		t.ProxyCredential = nil
+	}
+}
+
+func resolveTargetProxy(ctx context.Context, t *Target) error {
+	if t.ProxyCredential == nil {
+		return nil
+	}
+	raw, auth, err := t.ProxyCredential(ctx)
+	if err != nil {
+		return fmt.Errorf("load proxy: %w", err)
+	}
+	t.ProxyURL = raw
+	if auth.Username != "" || auth.Password != "" {
+		t.ProxyAuth = &auth
+	} else {
+		t.ProxyAuth = nil
+	}
+	t.ProxyCredential = nil
+	return nil
+}
+
+func dialEndpoint(ctx context.Context, via *ssh.Client, t Target) (net.Conn, error) {
+	if err := resolveTargetProxy(ctx, &t); err != nil {
+		return nil, err
+	}
+	base := localTCPDialer()
+	if via != nil {
+		base = via.DialContext
+	}
+	return dialThroughProxy(ctx, base, t.addr(), t.ProxyURL, t.ProxyAuth)
+}
+
 func dialChain(ctx context.Context, t Target) (*ssh.Client, []*ssh.Client, error) {
+	t.Jumps = slices.Clone(t.Jumps)
+	prepareHopProxies(&t)
 	var jumps []*ssh.Client
 	closeJumps := func() {
 		for _, c := range slices.Backward(jumps) {
@@ -146,9 +196,6 @@ func dialChain(ctx context.Context, t Target) (*ssh.Client, []*ssh.Client, error
 	for i, j := range t.Jumps {
 		if t.OnHop != nil {
 			t.OnHop(i, j.Name())
-		}
-		if i == 0 && t.ProxyURL != "" {
-			j.ProxyURL = t.ProxyURL
 		}
 		c, err := dialClient(ctx, via, j)
 		if err != nil {
@@ -173,7 +220,8 @@ func dialChain(ctx context.Context, t Target) (*ssh.Client, []*ssh.Client, error
 }
 
 // dialClient connects and authenticates to t: directly when via is nil,
-// otherwise through via's connection, as a direct-tcpip channel.
+// otherwise through via's connection, as a direct-tcpip channel (and
+// optionally through a mid-chain SOCKS5 or HTTP proxy inside via's network).
 func dialClient(ctx context.Context, via *ssh.Client, t Target) (*ssh.Client, error) {
 	cfg, agentConn, err := clientConfig(ctx, t)
 	if err != nil {
@@ -182,12 +230,7 @@ func dialClient(ctx context.Context, via *ssh.Client, t Target) (*ssh.Client, er
 	if agentConn != nil {
 		defer agentConn.Close()
 	}
-	var conn net.Conn
-	if via == nil {
-		conn, err = firstHop(ctx, t.addr(), t.ProxyURL)
-	} else {
-		conn, err = via.DialContext(ctx, "tcp", t.addr())
-	}
+	conn, err := dialEndpoint(ctx, via, t)
 	if err != nil {
 		return nil, err
 	}

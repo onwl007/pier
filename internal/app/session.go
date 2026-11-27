@@ -194,11 +194,20 @@ func (a *app) target(h store.Host) sshx.Target {
 func (a *app) targetWithOrigin(orig, h store.Host) sshx.Target {
 	t := sshx.Target{
 		ProxyURL:     h.ProxyURL,
+		ProxyViaJump: h.ProxyViaJump,
 		Address:      h.Address,
 		Port:         h.Port,
 		Username:     h.Username,
 		Env:          sshx.ParseEnv(h.Env),
 		ForwardAgent: h.ForwardAgent,
+	}
+	if h.ProxyID != "" && a.store != nil {
+		proxyID := h.ProxyID
+		t.ProxyURL = ""
+		t.ProxyCredential = func(ctx context.Context) (string, sshx.ProxyAuth, error) {
+			raw, user, pw, err := a.store.ProxyLogin(ctx, proxyID)
+			return raw, sshx.ProxyAuth{Username: user, Password: pw}, err
+		}
 	}
 	if h.ForwardAgent && h.Auth != store.AuthAgent && a.store != nil {
 		credID := h.CredentialID

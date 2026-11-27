@@ -65,6 +65,7 @@ func (a *app) view(c *ui.Context) {
 	a.forwardsView(c)
 	a.groupsView(c)
 	a.credentialsView(c)
+	a.proxiesView(c)
 	a.snippetsView(c)
 	a.settingsView(c)
 	a.syncFolderView(c)

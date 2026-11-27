@@ -157,21 +157,38 @@ func (a *app) linkJumps(ctx context.Context, h store.Host, jumps []sshconfig.Jum
 		}
 		ids = append(ids, jh.ID)
 	}
-	for i := len(ids) - 1; i >= 0; i-- {
-		via, _ := a.hostByID(ids[i])
-		if i == len(ids)-1 {
-			h.JumpID = ids[i]
-			if _, err := a.store.Save(ctx, h); err != nil {
-				return err
-			}
+	// If any intermediate hop already has a conflicting jump route of its own,
+	// keep that shared hop untouched and store the explicit ordered chain on h.
+	conflict := false
+	for i := len(ids) - 1; i > 0; i-- {
+		if via, ok := a.hostByID(ids[i]); ok && via.JumpID != "" && via.JumpID != ids[i-1] {
+			conflict = true
+			break
 		}
-		if i > 0 && via.JumpID == "" {
-			via.JumpID = ids[i-1]
-			if _, err := a.store.Save(ctx, via); err != nil {
-				return err
-			}
+	}
+	if conflict {
+		h.JumpID = store.JoinJumpIDs(ids)
+		if _, err := a.store.Save(ctx, h); err != nil {
+			return err
 		}
 		a.reload()
+	} else {
+		for i := len(ids) - 1; i >= 0; i-- {
+			via, _ := a.hostByID(ids[i])
+			if i == len(ids)-1 {
+				h.JumpID = ids[i]
+				if _, err := a.store.Save(ctx, h); err != nil {
+					return err
+				}
+			}
+			if i > 0 && via.JumpID == "" {
+				via.JumpID = ids[i-1]
+				if _, err := a.store.Save(ctx, via); err != nil {
+					return err
+				}
+			}
+			a.reload()
+		}
 	}
 	if _, _, err := a.groups.Route(a.hosts, h); err != nil {
 		h.JumpID = ""

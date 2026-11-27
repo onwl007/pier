@@ -11,7 +11,8 @@ import (
 )
 
 const groupSchema = `CREATE TABLE IF NOT EXISTS host_groups(
- id TEXT PRIMARY KEY,name TEXT NOT NULL,parent TEXT NOT NULL,username TEXT NOT NULL,key_path TEXT NOT NULL,jump_id TEXT NOT NULL,credential_id TEXT NOT NULL DEFAULT '',updated_at INTEGER NOT NULL,
+ id TEXT PRIMARY KEY,name TEXT NOT NULL,parent TEXT NOT NULL,username TEXT NOT NULL,key_path TEXT NOT NULL,jump_id TEXT NOT NULL,
+ credential_id TEXT NOT NULL DEFAULT '',proxy_id TEXT NOT NULL DEFAULT '',proxy_url TEXT NOT NULL DEFAULT '',updated_at INTEGER NOT NULL,
  UNIQUE(parent,name COLLATE NOCASE))`
 
 const DirectJump = "@direct"
@@ -20,11 +21,42 @@ const AuthGroup AuthType = "group"
 type Group struct {
 	ID, Name, Parent, Username, KeyPath, JumpID string
 	CredentialID                                string `json:",omitempty"`
+	ProxyID                                     string `json:",omitempty"`
+	ProxyURL                                    string `json:",omitempty"`
 }
 type Groups map[string]Group
 
+// SplitJumpIDs splits a JumpID field ("id1" or "id1,id2,...") into ordered
+// step IDs, returning nil for "" or DirectJump.
+func SplitJumpIDs(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == DirectJump {
+		return nil
+	}
+	var out []string
+	for part := range strings.SplitSeq(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" && part != DirectJump {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// JoinJumpIDs formats ordered jump host IDs into a JumpID field.
+func JoinJumpIDs(ids []string) string {
+	var cleaned []string
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id != "" && id != DirectJump {
+			cleaned = append(cleaned, id)
+		}
+	}
+	return strings.Join(cleaned, ",")
+}
+
 func (s *Store) Groups(ctx context.Context) (Groups, error) {
-	rows, err := s.db.Query(ctx, `SELECT id,name,parent,username,key_path,jump_id,credential_id FROM host_groups`)
+	rows, err := s.db.Query(ctx, `SELECT id,name,parent,username,key_path,jump_id,credential_id,proxy_id,proxy_url FROM host_groups`)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +65,7 @@ func (s *Store) Groups(ctx context.Context) (Groups, error) {
 		g := Group{
 			ID: str(r[0]), Name: str(r[1]), Parent: str(r[2]),
 			Username: str(r[3]), KeyPath: str(r[4]), JumpID: str(r[5]),
-			CredentialID: str(r[6]),
+			CredentialID: str(r[6]), ProxyID: str(r[7]), ProxyURL: str(r[8]),
 		}
 		gs[g.ID] = g
 	}
@@ -76,9 +108,15 @@ func (gs Groups) Effective(h Host) (Host, error) {
 	if err != nil {
 		return h, err
 	}
+	proxySet := h.ProxyID != "" || h.ProxyURL != ""
 	for _, g := range path {
 		h.Username = cmp.Or(h.Username, g.Username)
 		h.JumpID = cmp.Or(h.JumpID, g.JumpID)
+		if !proxySet && (g.ProxyID != "" || g.ProxyURL != "") {
+			h.ProxyID = g.ProxyID
+			h.ProxyURL = g.ProxyURL
+			proxySet = true
+		}
 		if h.Auth == AuthGroup {
 			if g.CredentialID != "" {
 				h.Auth = AuthCredential
@@ -92,7 +130,10 @@ func (gs Groups) Effective(h Host) (Host, error) {
 	if h.JumpID == DirectJump {
 		h.JumpID = ""
 	}
-
+	if h.ProxyURL == DirectProxy {
+		h.ProxyID = ""
+		h.ProxyURL = ""
+	}
 	return h, nil
 }
 
@@ -106,20 +147,26 @@ func (s *Store) SaveGroup(ctx context.Context, g Group) (Group, error) {
 	if g.CredentialID != "" {
 		g.KeyPath = ""
 	}
+	if g.ProxyID != "" {
+		g.ProxyURL = ""
+	}
 	if g.ID == "" {
 		g.ID = uuid.New().String()
 	}
-	// Check the parent, credential, and the entire proposed ancestry in the same write.
+	// Check the parent, credential, proxy, and the entire proposed ancestry in the same write.
 	rows, err := s.db.Query(ctx, `WITH RECURSIVE ancestors(id) AS (
  SELECT NULLIF(?,'') UNION SELECT parent FROM host_groups JOIN ancestors ON host_groups.id=ancestors.id
- ) INSERT INTO host_groups(id,name,parent,username,key_path,jump_id,credential_id,updated_at)
- SELECT ?,?,?,?,?,?,?,? WHERE (?='' OR EXISTS(SELECT 1 FROM host_groups WHERE id=?))
+ ) INSERT INTO host_groups(id,name,parent,username,key_path,jump_id,credential_id,proxy_id,proxy_url,updated_at)
+ SELECT ?,?,?,?,?,?,?,?,?,? WHERE (?='' OR EXISTS(SELECT 1 FROM host_groups WHERE id=?))
  AND (?='' OR EXISTS(SELECT 1 FROM credentials WHERE id=?))
+ AND (?='' OR EXISTS(SELECT 1 FROM proxies WHERE id=?))
  AND NOT EXISTS(SELECT 1 FROM ancestors WHERE id=?)
- ON CONFLICT(id) DO UPDATE SET name=excluded.name,parent=excluded.parent,username=excluded.username,key_path=excluded.key_path,jump_id=excluded.jump_id,credential_id=excluded.credential_id,updated_at=excluded.updated_at RETURNING id`,
-		g.Parent, g.ID, g.Name, g.Parent, g.Username, g.KeyPath, g.JumpID, g.CredentialID, time.Now().UnixMilli(), g.Parent, g.Parent, g.CredentialID, g.CredentialID, g.ID)
+ ON CONFLICT(id) DO UPDATE SET name=excluded.name,parent=excluded.parent,username=excluded.username,key_path=excluded.key_path,
+ jump_id=excluded.jump_id,credential_id=excluded.credential_id,proxy_id=excluded.proxy_id,proxy_url=excluded.proxy_url,updated_at=excluded.updated_at RETURNING id`,
+		g.Parent, g.ID, g.Name, g.Parent, g.Username, g.KeyPath, g.JumpID, g.CredentialID, g.ProxyID, g.ProxyURL, time.Now().UnixMilli(),
+		g.Parent, g.Parent, g.CredentialID, g.CredentialID, g.ProxyID, g.ProxyID, g.ID)
 	if err == nil && len(rows.Values) == 0 {
-		err = errors.New("choose a valid parent and credential outside this group's descendants")
+		err = errors.New("choose a valid parent, credential, and proxy outside this group's descendants")
 	}
 	return g, err
 }
@@ -144,24 +191,50 @@ func resolveRoute(hosts []Host, h Host, effective func(Host) (Host, error)) (Hos
 	if err != nil {
 		return h, nil, err
 	}
-	seen := map[string]bool{h.ID: true}
-	var hops []Host
-	for id := target.JumpID; id != ""; {
+	seen := map[string]bool{}
+	if h.ID != "" {
+		seen[h.ID] = true
+	}
+	hops, err := expandJumpChain(hosts, target.JumpID, seen, effective)
+	if err != nil {
+		return h, nil, err
+	}
+	return target, hops, nil
+}
+
+func expandJumpChain(hosts []Host, jumpSpec string, seen map[string]bool, effective func(Host) (Host, error)) ([]Host, error) {
+	ids := SplitJumpIDs(jumpSpec)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	find := func(id string) (Host, error) {
 		if seen[id] {
-			return h, nil, ErrJumpLoop
+			return Host{}, ErrJumpLoop
 		}
 		seen[id] = true
 		i := slices.IndexFunc(hosts, func(j Host) bool { return j.ID == id })
 		if i < 0 {
-			return h, nil, errors.New("the jump host was deleted: edit the host to choose another")
+			return Host{}, errors.New("the jump host was deleted: edit the host to choose another")
 		}
-		hop, err := effective(hosts[i])
-		if err != nil {
-			return h, nil, err
-		}
-		hops = append(hops, hop)
-		id = hop.JumpID
+		return effective(hosts[i])
 	}
-	slices.Reverse(hops)
-	return target, hops, nil
+	first, err := find(ids[0])
+	if err != nil {
+		return nil, err
+	}
+	prefix, err := expandJumpChain(hosts, first.JumpID, seen, effective)
+	if err != nil {
+		return nil, err
+	}
+	hops := append(prefix, first)
+	// Additional explicit steps on the same chain are dialed sequentially
+	// after the entry step without mutating or following their own default JumpID.
+	for _, id := range ids[1:] {
+		next, err := find(id)
+		if err != nil {
+			return nil, err
+		}
+		hops = append(hops, next)
+	}
+	return hops, nil
 }

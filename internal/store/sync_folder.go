@@ -65,6 +65,9 @@ func (s *Store) localSyncFileLocked(ctx context.Context) (syncFile, error) {
 	for _, c := range b.Credentials {
 		values[recordID{"credential", c.Credential.ID}] = c
 	}
+	for _, p := range b.Proxies {
+		values[recordID{"proxy", p.Proxy.ID}] = p
+	}
 	for _, n := range b.Snippets {
 		values[recordID{"snippet", n.ID}] = n
 	}
@@ -131,7 +134,7 @@ func readSyncFolder(ctx context.Context, dir, password string) (map[recordID]syn
 func mergeSyncRecords(merged map[recordID]syncRecord, records []syncRecord) error {
 	for _, r := range records {
 		switch r.Kind {
-		case "host", "group", "credential", "snippet", "forward", "stats":
+		case "host", "group", "credential", "proxy", "snippet", "forward", "stats":
 		default:
 			return fmt.Errorf("unknown sync record kind %q", r.Kind)
 		}

@@ -42,24 +42,34 @@ func (s *Store) recordStamps(ctx context.Context) (map[recordID]recordStamp, err
 // transaction, including changes made by restore and group operations.
 func (s *Store) initSyncJournal(ctx context.Context) error {
 	rows, err := s.db.Query(ctx, `SELECT name FROM sqlite_schema WHERE type='table' AND name='sync_records'`)
-	if err != nil || len(rows.Values) > 0 {
+	if err != nil {
 		return err
 	}
-	stmts := []sqlite.Statement{
-		{SQL: `CREATE TABLE IF NOT EXISTS sync_device(singleton INTEGER PRIMARY KEY CHECK(singleton=1),id TEXT NOT NULL)`},
-		{SQL: `INSERT OR IGNORE INTO sync_device VALUES(1,?)`, Args: []any{uuid.New().String()}},
-		{SQL: `CREATE TABLE IF NOT EXISTS sync_records(kind TEXT NOT NULL,id TEXT NOT NULL,updated_at INTEGER NOT NULL,device TEXT NOT NULL,deleted INTEGER NOT NULL,PRIMARY KEY(kind,id))`},
-	}
+	alreadyInitialized := len(rows.Values) > 0
 	const device = "(SELECT id FROM sync_device WHERE singleton=1)"
 	const now = "CAST(unixepoch('subsec')*1000 AS INTEGER)"
-	for _, table := range []struct{ kind, name, id, modified, deleted string }{
+	type trackedTable struct{ kind, name, id, modified, deleted string }
+	allTables := []trackedTable{
 		{"host", "hosts", "id", "updated_at", "deleted"},
 		{"group", "host_groups", "id", "updated_at", "0"},
 		{"credential", "credentials", "id", "1", "0"},
+		{"proxy", "proxies", "id", "updated_at", "0"},
 		{"snippet", "snippets", "id", "updated_at", "deleted"},
 		{"forward", "forwards", "id", "1", "0"},
 		{"stats", "connection_stats", "host_id", "last_connected", "0"},
-	} {
+	}
+	tables := allTables
+	var stmts []sqlite.Statement
+	if !alreadyInitialized {
+		stmts = append(stmts,
+			sqlite.Statement{SQL: `CREATE TABLE IF NOT EXISTS sync_device(singleton INTEGER PRIMARY KEY CHECK(singleton=1),id TEXT NOT NULL)`},
+			sqlite.Statement{SQL: `INSERT OR IGNORE INTO sync_device VALUES(1,?)`, Args: []any{uuid.New().String()}},
+			sqlite.Statement{SQL: `CREATE TABLE IF NOT EXISTS sync_records(kind TEXT NOT NULL,id TEXT NOT NULL,updated_at INTEGER NOT NULL,device TEXT NOT NULL,deleted INTEGER NOT NULL,PRIMARY KEY(kind,id))`},
+		)
+	} else {
+		tables = []trackedTable{{"proxy", "proxies", "id", "updated_at", "0"}}
+	}
+	for _, table := range tables {
 		seed := fmt.Sprintf("INSERT OR IGNORE INTO sync_records SELECT '%s',%s,max(1,%s),%s,%s FROM %s", table.kind, table.id, table.modified, device, table.deleted, table.name)
 		stmts = append(stmts, sqlite.Statement{SQL: seed})
 		for _, event := range []string{"INSERT", "UPDATE", "DELETE"} {
@@ -78,11 +88,13 @@ func (s *Store) initSyncJournal(ctx context.Context) error {
 			stmts = append(stmts, sqlite.Statement{SQL: query})
 		}
 	}
-	// Older versions left forward rules and statistics behind when a host
-	// was deleted. They were invisible to the user and to backup. Give them
-	// tombstones too so they cannot surface when another device reconnects.
-	for _, table := range []string{"forwards", "connection_stats"} {
-		stmts = append(stmts, sqlite.Statement{SQL: "DELETE FROM " + table + " WHERE NOT EXISTS (SELECT 1 FROM hosts WHERE hosts.id=host_id AND hosts.deleted=0)"})
+	if !alreadyInitialized {
+		// Older versions left forward rules and statistics behind when a host
+		// was deleted. They were invisible to the user and to backup. Give them
+		// tombstones too so they cannot surface when another device reconnects.
+		for _, table := range []string{"forwards", "connection_stats"} {
+			stmts = append(stmts, sqlite.Statement{SQL: "DELETE FROM " + table + " WHERE NOT EXISTS (SELECT 1 FROM hosts WHERE hosts.id=host_id AND hosts.deleted=0)"})
+		}
 	}
 	_, err = s.db.Transaction(ctx, stmts)
 	return err

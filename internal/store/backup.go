@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json/v2"
@@ -35,10 +36,15 @@ type backupCredential struct {
 	Credential Credential
 	Secret     []byte
 }
+type backupProxy struct {
+	Proxy  Proxy
+	Secret []byte `json:",omitempty"`
+}
 type backupData struct {
 	Hosts       []backupHost
 	Groups      Groups
 	Credentials []backupCredential
+	Proxies     []backupProxy `json:",omitempty"`
 	Snippets    []Snippet
 	Forwards    []ForwardRule
 }
@@ -100,6 +106,27 @@ func (s *Store) snapshotLocked(ctx context.Context) (backupData, error) {
 			}
 		}
 		b.Credentials = append(b.Credentials, backupCredential{c, secret})
+	}
+	proxies, err := s.Proxies(ctx)
+	if err != nil {
+		return b, err
+	}
+	for _, p := range proxies {
+		var secret []byte
+		rows, err := s.db.Query(ctx, `SELECT secret_ref FROM proxies WHERE id=?`, p.ID)
+		if err != nil {
+			return b, err
+		}
+		if len(rows.Values) == 1 && str(rows.Values[0][0]) != "" {
+			if s.secrets == nil {
+				return b, errors.New("keychain is unavailable")
+			}
+			secret, err = s.secrets.Get(str(rows.Values[0][0]))
+			if err != nil && !errors.Is(err, mygo.ErrSecretNotFound) {
+				return b, err
+			}
+		}
+		b.Proxies = append(b.Proxies, backupProxy{Proxy: p, Secret: secret})
 	}
 	return b, nil
 }
@@ -269,6 +296,10 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 	if err != nil {
 		return 0, err
 	}
+	proxies, err := s.Proxies(ctx)
+	if err != nil {
+		return 0, err
+	}
 	knownHosts := map[string]bool{}
 	for _, h := range hosts {
 		knownHosts[h.ID] = true
@@ -276,6 +307,10 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 	knownCredentials := map[string]Credential{}
 	for _, c := range credentials {
 		knownCredentials[c.ID] = c
+	}
+	knownProxies := map[string]Proxy{}
+	for _, p := range proxies {
+		knownProxies[p.ID] = p
 	}
 	var statements []sqlite.Statement
 	var records []int
@@ -297,6 +332,9 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 		case "credential":
 			delete(knownCredentials, r.ID)
 			add(`DELETE FROM credentials WHERE id=?`, r.ID)
+		case "proxy":
+			delete(knownProxies, r.ID)
+			add(`DELETE FROM proxies WHERE id=?`, r.ID)
 		case "group":
 			delete(groups, r.ID)
 			add(`DELETE FROM host_groups WHERE id=?`, r.ID)
@@ -378,6 +416,27 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 			return 0, errors.New("missing identity key")
 		}
 	}
+	for _, item := range b.Proxies {
+		p := item.Proxy
+		if p.ID == "" || p.Name == "" || p.Address == "" || p.Port < 1 || p.Port > 65535 || (p.Protocol != "socks5" && p.Protocol != "http") {
+			return 0, errors.New("invalid proxy")
+		}
+		if _, ok := knownProxies[p.ID]; ok {
+			continue
+		}
+		ref := ""
+		if len(item.Secret) > 0 {
+			ref = proxySecretRef()
+			if err := stage(ref, item.Secret); err != nil {
+				return 0, err
+			}
+			p.HasPassword = true
+		}
+		updatedAt := cmp.Or(p.UpdatedAt, now)
+		knownProxies[p.ID] = p
+		record(`INSERT INTO proxies(id,name,protocol,address,port,username,secret_ref,updated_at) VALUES(?,?,?,?,?,?,?,?)`,
+			p.ID, p.Name, p.Protocol, p.Address, p.Port, p.Username, ref, updatedAt)
+	}
 	for id, g := range b.Groups {
 		if id == "" || g.ID != id {
 			return 0, errors.New("invalid group identifier")
@@ -388,7 +447,11 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 		if g.CredentialID != "" && knownCredentials[g.CredentialID].ID == "" {
 			return 0, errors.New("missing group credential")
 		}
-		record(`INSERT INTO host_groups(id,name,parent,username,key_path,jump_id,credential_id,updated_at) VALUES(?,?,?,?,?,?,?,?)`, id, g.Name, g.Parent, g.Username, g.KeyPath, g.JumpID, g.CredentialID, now)
+		if g.ProxyID != "" && knownProxies[g.ProxyID].ID == "" {
+			return 0, errors.New("missing group proxy")
+		}
+		record(`INSERT INTO host_groups(id,name,parent,username,key_path,jump_id,credential_id,proxy_id,proxy_url,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+			id, g.Name, g.Parent, g.Username, g.KeyPath, g.JumpID, g.CredentialID, g.ProxyID, g.ProxyURL, now)
 		groups[id] = g
 	}
 	for id := range b.Groups {
@@ -412,6 +475,10 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 			(eff.Auth == AuthCredential && knownCredentials[eff.CredentialID].ID == "") {
 			return 0, errors.New("missing host credential")
 		}
+		if (h.ProxyID != "" && knownProxies[h.ProxyID].ID == "") ||
+			(eff.ProxyID != "" && knownProxies[eff.ProxyID].ID == "") {
+			return 0, errors.New("missing host proxy")
+		}
 		if len(item.Secret) > 0 {
 			ref := secretKey(h.ID)
 			if changes != nil {
@@ -423,9 +490,9 @@ func (s *Store) importRecordsLocked(ctx context.Context, b backupData, changes [
 			}
 			add(`DELETE FROM retired_secrets WHERE ref=?`, ref)
 		}
-		record(`INSERT INTO hosts(id,label,address,port,username,auth_type,key_path,jump_id,group_id,credential_id,created_at,updated_at,tags,color,sort_order,proxy_url,notes,startup_command,env,forward_agent)
-   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,address=excluded.address,port=excluded.port,username=excluded.username,auth_type=excluded.auth_type,key_path=excluded.key_path,jump_id=excluded.jump_id,group_id=excluded.group_id,credential_id=excluded.credential_id,tags=excluded.tags,color=excluded.color,sort_order=excluded.sort_order,proxy_url=excluded.proxy_url,notes=excluded.notes,startup_command=excluded.startup_command,env=excluded.env,forward_agent=excluded.forward_agent,created_at=excluded.created_at,updated_at=excluded.updated_at,deleted=0 WHERE hosts.deleted=1`,
-			h.ID, h.Label, h.Address, h.Port, h.Username, string(h.Auth), h.KeyPath, h.JumpID, h.GroupID, h.CredentialID, h.CreatedAt, h.UpdatedAt, h.Tags, h.Color, h.SortOrder, h.ProxyURL, h.Notes, h.StartupCommand, h.Env, h.ForwardAgent)
+		record(`INSERT INTO hosts(id,label,address,port,username,auth_type,key_path,jump_id,group_id,credential_id,created_at,updated_at,tags,color,sort_order,proxy_url,proxy_id,proxy_via_jump,notes,startup_command,env,forward_agent)
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label,address=excluded.address,port=excluded.port,username=excluded.username,auth_type=excluded.auth_type,key_path=excluded.key_path,jump_id=excluded.jump_id,group_id=excluded.group_id,credential_id=excluded.credential_id,tags=excluded.tags,color=excluded.color,sort_order=excluded.sort_order,proxy_url=excluded.proxy_url,proxy_id=excluded.proxy_id,proxy_via_jump=excluded.proxy_via_jump,notes=excluded.notes,startup_command=excluded.startup_command,env=excluded.env,forward_agent=excluded.forward_agent,created_at=excluded.created_at,updated_at=excluded.updated_at,deleted=0 WHERE hosts.deleted=1`,
+			h.ID, h.Label, h.Address, h.Port, h.Username, string(h.Auth), h.KeyPath, h.JumpID, h.GroupID, h.CredentialID, h.CreatedAt, h.UpdatedAt, h.Tags, h.Color, h.SortOrder, h.ProxyURL, h.ProxyID, h.ProxyViaJump, h.Notes, h.StartupCommand, h.Env, h.ForwardAgent)
 		if h.ConnectionCount > 0 {
 			add(`INSERT OR REPLACE INTO connection_stats(host_id,last_connected,connection_count) VALUES(?,?,?)`, h.ID, h.LastConnected, h.ConnectionCount)
 		}
