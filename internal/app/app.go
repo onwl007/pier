@@ -121,6 +121,12 @@ type app struct {
 	sidebarAnimDir     int     // -1 moving up, +1 moving down, 0 stationary
 	lastSidebarW       float32 // tracks sidebar width to exempt resize from capsule motion
 	lastSidebarCompact bool
+	viewModeHandle     ui.Handle
+	viewGridHandle     ui.Handle
+	viewListHandle     ui.Handle
+	viewModeAnimDir    int
+	lastVaultW         float32 // tracks viewport width to exempt resize from host reflow motion
+	lastVaultCols      int
 
 	forwardRuns   map[string]*activeForward
 	forwarding    forwardDialog

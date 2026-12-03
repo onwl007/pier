@@ -200,3 +200,61 @@ func TestSidebarContinuityCapsuleGroupsAndReduceMotion(t *testing.T) {
 		t.Fatal("expected desktop sidebar state after resizing above breakpoint")
 	}
 }
+
+func TestVaultGridListReflowAndBucketCollapse(t *testing.T) {
+	a, tt := testAppAt(t, filepath.Join(t.TempDir(), "reflow-anim.db"))
+	ctx := t.Context()
+	g, err := a.store.SaveGroup(ctx, store.Group{Name: "Edge"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []store.Host{
+		{Label: "web-1", Address: "10.0.1.1", GroupID: g.ID},
+		{Label: "web-2", Address: "10.0.1.2", GroupID: g.ID},
+		{Label: "db-1", Address: "10.0.2.1"},
+	} {
+		if _, err := a.store.SaveHostWithSecret(ctx, h, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.reload()
+	tt.Frame()
+	tt.Frame()
+
+	// Switch Grid -> List -> Grid rapidly.
+	if err := tt.Click("List view"); err != nil {
+		t.Fatalf("switch to list view: %v", err)
+	}
+	if !a.vaultListMode || a.viewModeAnimDir != 1 {
+		t.Fatalf("expected list mode dir=1, got list=%v dir=%d", a.vaultListMode, a.viewModeAnimDir)
+	}
+	if err := tt.Click("Grid view"); err != nil {
+		t.Fatalf("switch back to grid view mid-flight: %v", err)
+	}
+	if a.vaultListMode || a.viewModeAnimDir != -1 {
+		t.Fatalf("expected grid mode dir=-1, got list=%v dir=%d", a.vaultListMode, a.viewModeAnimDir)
+	}
+
+	// Collapse and expand group bucket.
+	if err := tt.Click("Toggle Edge"); err != nil {
+		t.Fatalf("collapse Edge bucket: %v", err)
+	}
+	if !a.collapsedBuckets[g.ID] {
+		t.Fatal("expected Edge bucket collapsed")
+	}
+	if err := tt.Click("Toggle Edge"); err != nil {
+		t.Fatalf("expand Edge bucket: %v", err)
+	}
+	if a.collapsedBuckets[g.ID] {
+		t.Fatal("expected Edge bucket expanded")
+	}
+
+	// Static exemption on resize across column counts & ReduceMotion.
+	tt.SetSize(640, 700)
+	tt.Frame()
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	if err := tt.Click("List view"); err != nil {
+		t.Fatalf("switch to list view under ReduceMotion: %v", err)
+	}
+	tt.Frame()
+}

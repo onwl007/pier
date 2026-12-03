@@ -687,36 +687,86 @@ func (a *app) vaultHeader(c *ui.Context) {
 		})
 
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-			ui.Row(c.Key("viewMode")).Padding(2).Gap(2).Radius(7).Background(t.Surface).Border(1, p.border).Children(func() {
-				gridBtn := ui.ButtonBase(c.Key("modeGrid")).Label(m.VaultGridView()).Tooltip(m.VaultGridTip()).Size(26, 22).Center().Radius(5)
-				if !a.vaultListMode {
+			vmDur := 240 * time.Millisecond
+			if isCompact(c) {
+				vmDur = 380 * time.Millisecond
+			}
+			vmRow := ui.Row(c.Key("viewMode")).Bind(&a.viewModeHandle).Padding(2).Gap(2).Radius(7).Background(t.Surface).Border(1, p.border)
+			vmRect := a.viewModeHandle.Bounds(c)
+			activeVMHandle := &a.viewGridHandle
+			if a.vaultListMode {
+				activeVMHandle = &a.viewListHandle
+			}
+			vmTarget := activeVMHandle.Bounds(c)
+			vmPillReady := vmRect.W > 0 && vmTarget.W > 0
+			vmRow.Children(func() {
+				if vmPillReady {
+					tLeft := vmTarget.X - vmRect.X
+					tRight := vmTarget.X + vmTarget.W - vmRect.X
+					tTop := vmTarget.Y - vmRect.Y
+					tH := vmTarget.H
+					lAnim, rAnim := capsuleEdgeAnims(vmDur, a.viewModeAnimDir)
+					curL := vmRow.AnimateTo("vmPillL", tLeft, lAnim)
+					curR := vmRow.AnimateTo("vmPillR", tRight, rAnim)
+					curW := max(float32(0), curR-curL)
+					stretch := float32(0)
+					if curW > vmTarget.W && vmTarget.W > 0 {
+						stretch = min(1, (curW-vmTarget.W)/max(vmTarget.W*0.6, 12))
+					}
+					scaleY := float32(1) - 0.15*stretch
+					ui.Box(c.Key("viewModePill")).
+						Absolute().
+						Left(curL).
+						Top(tTop).
+						Size(curW, tH).
+						Radius(5).
+						Background(p.elevated).
+						Scale(1, scaleY).
+						ZIndex(-1).
+						HitTest(func(x, y float32, r ui.Rect) bool { return false })
+				}
+
+				gridBtn := ui.ButtonBase(c.Key("modeGrid")).Bind(&a.viewGridHandle).Label(m.VaultGridView()).Tooltip(m.VaultGridTip()).Size(26, 22).Center().Radius(5)
+				if !a.vaultListMode && !vmPillReady {
 					gridBtn.Background(p.elevated)
-				} else if gridBtn.Hovered() {
+				} else if a.vaultListMode && gridBtn.Hovered() {
 					gridBtn.Background(p.hover)
 				}
+				gridIc := t.TextMuted
+				if !a.vaultListMode {
+					gridIc = t.Text
+				}
+				gridAnimIc := gridBtn.AnimateColor("vmGridIc", gridIc, fadeNonMotionAnim)
 				gridBtn.Children(func() {
-					ic := t.TextMuted
-					if !a.vaultListMode {
-						ic = t.Text
-					}
-					glyph(c, "square.grid.2x2", iconGrid, 12, ic)
+					glyph(c, "square.grid.2x2", iconGrid, 12, gridAnimIc)
 				})
-				gridBtn.OnClick(func() { a.vaultListMode = false })
+				gridBtn.OnClick(func() {
+					if a.vaultListMode {
+						a.viewModeAnimDir = -1
+						a.vaultListMode = false
+					}
+				})
 
-				listBtn := ui.ButtonBase(c.Key("modeList")).Label(m.VaultListView()).Tooltip(m.VaultListTip()).Size(26, 22).Center().Radius(5)
-				if a.vaultListMode {
+				listBtn := ui.ButtonBase(c.Key("modeList")).Bind(&a.viewListHandle).Label(m.VaultListView()).Tooltip(m.VaultListTip()).Size(26, 22).Center().Radius(5)
+				if a.vaultListMode && !vmPillReady {
 					listBtn.Background(p.elevated)
-				} else if listBtn.Hovered() {
+				} else if !a.vaultListMode && listBtn.Hovered() {
 					listBtn.Background(p.hover)
 				}
+				listIc := t.TextMuted
+				if a.vaultListMode {
+					listIc = t.Text
+				}
+				listAnimIc := listBtn.AnimateColor("vmListIc", listIc, fadeNonMotionAnim)
 				listBtn.Children(func() {
-					ic := t.TextMuted
-					if a.vaultListMode {
-						ic = t.Text
-					}
-					glyph(c, "list.bullet", iconList, 12, ic)
+					glyph(c, "list.bullet", iconList, 12, listAnimIc)
 				})
-				listBtn.OnClick(func() { a.vaultListMode = true })
+				listBtn.OnClick(func() {
+					if !a.vaultListMode {
+						a.viewModeAnimDir = 1
+						a.vaultListMode = true
+					}
+				})
 			})
 
 			if a.caps().SSHConfigImport {
@@ -785,6 +835,16 @@ func (a *app) vaultHostsBody(c *ui.Context, showInspector bool) {
 	q := strings.TrimSpace(a.query)
 	g, inGroup := a.groups[a.vaultSection]
 	cols := a.gridColumns(c, showInspector)
+	vw, _ := c.Size()
+	vaultResized := a.lastVaultW > 0 && (vw != a.lastVaultW || cols != a.lastVaultCols)
+	if vw > 0 {
+		a.lastVaultW = vw
+		a.lastVaultCols = cols
+	}
+	reflowDur := 260 * time.Millisecond
+	if isCompact(c) {
+		reflowDur = 380 * time.Millisecond
+	}
 
 	if len(a.hosts) == 0 && len(a.groups) == 0 && a.loadErr == "" {
 		ui.Column(c.Key("vaultEmpty")).Grow(1).Center().Gap(12).Padding(32).Children(func() {
@@ -851,7 +911,7 @@ func (a *app) vaultHostsBody(c *ui.Context, showInspector bool) {
 
 			allSameGroup := inGroup && !slices.ContainsFunc(visible, func(h store.Host) bool { return h.GroupID != g.ID })
 			if len(a.groups) == 0 || a.vaultSection == "recent" || allSameGroup {
-				a.hostCollection(c, visible, cols)
+				a.hostCollection(c, visible, cols, vaultResized, reflowDur)
 				return
 			}
 
@@ -913,7 +973,16 @@ func (a *app) vaultHostsBody(c *ui.Context, showInspector bool) {
 						}
 					})
 					if !collapsed {
-						a.hostCollection(c, bk.items, cols)
+						bucketBody := ui.Column(c.Key("bucketBody-" + bk.groupID))
+						if !vaultResized {
+							bucketBody.Transition(ui.ElementTransition{
+								Animation: new(motionAnim(reflowDur)),
+								Enter:     &ui.Motion{Y: -8, Opacity: 0.01},
+							})
+						}
+						bucketBody.Children(func() {
+							a.hostCollection(c, bk.items, cols, vaultResized, reflowDur)
+						})
 					}
 				})
 			}
@@ -1041,7 +1110,9 @@ func (a *app) recentChip(c *ui.Context, h store.Host) {
 	chip.OnClick(func() { a.connect(h) })
 }
 
-func (a *app) hostCollection(c *ui.Context, hosts []store.Host, cols int) {
+type hostItemMatch struct{ id string }
+
+func (a *app) hostCollection(c *ui.Context, hosts []store.Host, cols int, resized bool, dur time.Duration) {
 	t := c.Theme()
 	p := palette(t)
 	if a.vaultListMode {
@@ -1050,14 +1121,14 @@ func (a *app) hostCollection(c *ui.Context, hosts []store.Host, cols int) {
 				if i > 0 {
 					ui.Divider(c)
 				}
-				a.hostListRow(c, h)
+				a.hostListRow(c, h, resized, dur)
 			}
 		})
 		return
 	}
 	ui.Grid(c.Key("hostGrid")).Columns(cols).Gap(12).Children(func() {
 		for _, h := range hosts {
-			a.hostCard(c, h)
+			a.hostCard(c, h, resized, dur)
 		}
 	})
 }
@@ -1141,12 +1212,21 @@ func (a *app) shortJumpLabel(h store.Host) string {
 	return fmt.Sprintf("↗ %s → %s", chain[0].Title(), chain[len(chain)-1].Title())
 }
 
-func (a *app) hostCard(c *ui.Context, h store.Host) {
+func (a *app) hostCard(c *ui.Context, h store.Host, resized bool, dur time.Duration) {
 	t := c.Theme()
 	p := palette(t)
 	effective := a.effectiveHost(h)
 
 	card := ui.ButtonBase(c.Key(h.ID)).Label(h.Title()).Padding(13, 14).Radius(10).Gap(12).AlignItems(ui.Center).Justify(ui.Start).Background(p.elevated)
+	if !resized {
+		card.Transition(ui.ElementTransition{
+			Position:  true,
+			Size:      true,
+			Match:     hostItemMatch{id: h.ID},
+			Animation: new(ui.Animation{Duration: dur, Ease: ui.EaseInOut}),
+			Enter:     &ui.Motion{Scale: 0.96, Opacity: 0.01},
+		})
+	}
 	sel, over := a.attachHostBehavior(c, card, h)
 	switch {
 	case over:
@@ -1198,12 +1278,21 @@ func (a *app) hostCard(c *ui.Context, h store.Host) {
 	})
 }
 
-func (a *app) hostListRow(c *ui.Context, h store.Host) {
+func (a *app) hostListRow(c *ui.Context, h store.Host, resized bool, dur time.Duration) {
 	t := c.Theme()
 	p := palette(t)
 	effective := a.effectiveHost(h)
 
 	row := ui.ButtonBase(c.Key(h.ID)).Label(h.Title()).Height(40).Padding(0, 14).Gap(10).AlignItems(ui.Center).Justify(ui.Start)
+	if !resized {
+		row.Transition(ui.ElementTransition{
+			Position:  true,
+			Size:      true,
+			Match:     hostItemMatch{id: h.ID},
+			Animation: new(ui.Animation{Duration: dur, Ease: ui.EaseInOut}),
+			Enter:     &ui.Motion{Scale: 0.98, Opacity: 0.01},
+		})
+	}
 	sel, over := a.attachHostBehavior(c, row, h)
 	switch {
 	case over:
