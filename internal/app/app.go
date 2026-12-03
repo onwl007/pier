@@ -114,8 +114,13 @@ type app struct {
 	homeTabHandle     ui.Handle
 	tabAnimDir        int     // -1 moving left, +1 moving right, 0 stationary
 	tabAnimKeyboard   bool    // true when last tab switch was triggered by keyboard shortcut
-	lastTabBarW       float32 // tracks window width to exempt resize from capsule motion
-	lastTabBarCompact bool
+	lastTabBarW        float32 // tracks window width to exempt resize from capsule motion
+	lastTabBarCompact  bool
+	sidebarListHandle  ui.Handle
+	sidebarNavHandles  map[string]*ui.Handle
+	sidebarAnimDir     int     // -1 moving up, +1 moving down, 0 stationary
+	lastSidebarW       float32 // tracks sidebar width to exempt resize from capsule motion
+	lastSidebarCompact bool
 
 	forwardRuns   map[string]*activeForward
 	forwarding    forwardDialog

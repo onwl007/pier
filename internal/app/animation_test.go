@@ -119,3 +119,84 @@ func TestTabBarContinuitySwitchInterruptAndReduceMotion(t *testing.T) {
 		t.Fatal("expected desktop tabbar state after resizing above breakpoint")
 	}
 }
+
+func TestSidebarContinuityCapsuleGroupsAndReduceMotion(t *testing.T) {
+	a, tt := testAppAt(t, filepath.Join(t.TempDir(), "sidebar-anim.db"))
+	ctx := t.Context()
+	parent, err := a.store.SaveGroup(ctx, store.Group{Name: "Prod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := a.store.SaveGroup(ctx, store.Group{Name: "US-East", Parent: parent.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.reload()
+	tt.Frame()
+	tt.Frame()
+
+	// Downward navigation: Hosts (0) -> Proxies (5).
+	if err := tt.Click("Proxies"); err != nil {
+		t.Fatalf("click Proxies: %v", err)
+	}
+	if a.vaultSection != "proxies" || a.sidebarAnimDir != 1 {
+		t.Fatalf("after clicking Proxies: section=%q dir=%d", a.vaultSection, a.sidebarAnimDir)
+	}
+
+	// Mid-flight interruption upward: Proxies (5) -> Recent (1) -> Keychain (2).
+	if err := tt.Click("Recent"); err != nil {
+		t.Fatalf("click Recent mid-flight: %v", err)
+	}
+	if a.vaultSection != "recent" || a.sidebarAnimDir != -1 {
+		t.Fatalf("after clicking Recent: section=%q dir=%d", a.vaultSection, a.sidebarAnimDir)
+	}
+	if err := tt.Click("Keys & identities"); err != nil {
+		t.Fatalf("click Keychain mid-flight: %v", err)
+	}
+	if a.vaultSection != "keychain" || a.sidebarAnimDir != 1 {
+		t.Fatalf("after clicking Keychain: section=%q dir=%d", a.vaultSection, a.sidebarAnimDir)
+	}
+
+	// Expand parent group, select child group, then collapse parent (must hide pill safely).
+	if err := tt.Click("Toggle Prod"); err != nil {
+		t.Fatalf("expand Prod group: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Group US-East"); err != nil {
+		t.Fatalf("click child group: %v", err)
+	}
+	if a.vaultSection != child.ID || !a.isGroupVisibleInSidebar(child.ID) {
+		t.Fatalf("expected child group active & visible: section=%q", a.vaultSection)
+	}
+	if err := tt.Click("Toggle Prod"); err != nil {
+		t.Fatalf("collapse Prod group: %v", err)
+	}
+	tt.Frame()
+	if a.isGroupVisibleInSidebar(child.ID) {
+		t.Fatal("child group should not be reported visible when parent is collapsed")
+	}
+
+	// Reduced motion & compact mobile drawer static exemption.
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	if err := tt.Click("Hosts"); err != nil {
+		t.Fatalf("click Hosts under ReduceMotion: %v", err)
+	}
+	tt.Frame()
+	if a.vaultSection != "" {
+		t.Fatalf("expected Hosts section under ReduceMotion, got %q", a.vaultSection)
+	}
+
+	tt.SetSize(480, 760)
+	tt.Frame()
+	a.mobileDrawer = true
+	tt.Frame()
+	if !a.lastSidebarCompact {
+		t.Fatal("expected compact sidebar state after resizing below breakpoint")
+	}
+	tt.SetSize(1100, 700)
+	a.mobileDrawer = false
+	tt.Frame()
+	if a.lastSidebarCompact {
+		t.Fatal("expected desktop sidebar state after resizing above breakpoint")
+	}
+}
