@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -97,9 +99,24 @@ var (
 func (a *app) terminalExtraKeysBar(c *ui.Context, tb *tab) {
 	t := c.Theme()
 	p := palette(t)
+	barDur := 200 * time.Millisecond
+	if isCompact(c) {
+		barDur = 320 * time.Millisecond
+	}
 
-	keyChip := func(key, label string, active bool, onClick func()) {
+	keyChip := func(key, label string, active bool, enterDelay time.Duration, onClick func()) {
 		b := ui.ButtonBase(c.Key("xk-"+key)).Label("Key "+label).Height(28).MinWidth(32).Padding(0, 8).Radius(6).Center().Shrink(0)
+		tr := ui.ElementTransition{
+			Position:  true,
+			Animation: new(ui.Animation{Duration: barDur, Delay: enterDelay, Ease: ui.EaseInOut}),
+		}
+		if enterDelay >= 0 {
+			tr.Enter = &ui.Motion{Scale: 0.96, Opacity: 0.01}
+			tr.Exit = &ui.Motion{Scale: 0.96, Opacity: 0}
+			tr.ExitDelay = -1
+			b.ZIndex(1)
+		}
+		b.Transition(tr)
 		fg := t.Text
 		switch {
 		case active:
@@ -110,39 +127,44 @@ func (a *app) terminalExtraKeysBar(c *ui.Context, tb *tab) {
 		default:
 			b.Background(p.elevated).Border(1, p.border)
 		}
+		animFg := b.AnimateColor("xkFg", fg, fadeNonMotionAnim)
 		b.Children(func() {
-			ui.Text(c, label).Font("monospace").FontSize(11.5).FontWeight(500).TextColor(fg).SingleLine()
+			ui.Text(c, label).Font("monospace").FontSize(11.5).FontWeight(500).TextColor(animFg).SingleLine()
 		})
 		b.OnClick(onClick)
 	}
 
 	ui.Divider(c)
-	ui.Row(c.Key("extraKeysBar")).Height(38).Padding(0, 8).AlignItems(ui.Center).Background(t.Surface).Children(func() {
+	ui.Row(c.Key("extraKeysBar")).Height(38).Padding(0, 8).AlignItems(ui.Center).Background(t.Surface).Transition(ui.ElementTransition{
+		Animation: new(motionAnim(barDur)),
+		Enter:     &ui.Motion{Y: 16, Opacity: 0.01},
+		Exit:      &ui.Motion{Y: 16, Opacity: 0},
+	}).Children(func() {
 		ui.ScrollHorizontal(c.Key("extraKeysScroll")).Grow(1).Children(func() {
 			ui.Row(c).Gap(5).Padding(4, 2).AlignItems(ui.Center).Children(func() {
-				keyChip("esc", "ESC", false, func() { a.sendExtraKey(c, tb, []byte{0x1b}) })
-				keyChip("tab", "TAB", false, func() { a.sendExtraKey(c, tb, []byte{'\t'}) })
-				keyChip("ctrl", "Ctrl", a.extraCtrl, func() { a.extraCtrl = !a.extraCtrl })
-				keyChip("alt", "Alt", a.extraAlt, func() { a.extraAlt = !a.extraAlt })
+				keyChip("esc", "ESC", false, -1, func() { a.sendExtraKey(c, tb, []byte{0x1b}) })
+				keyChip("tab", "TAB", false, -1, func() { a.sendExtraKey(c, tb, []byte{'\t'}) })
+				keyChip("ctrl", "Ctrl", a.extraCtrl, -1, func() { a.extraCtrl = !a.extraCtrl })
+				keyChip("alt", "Alt", a.extraAlt, -1, func() { a.extraAlt = !a.extraAlt })
 
 				if a.extraCtrl {
-					ui.Box(c).Size(1, 16).Background(p.border).Margin(0, 2)
-					for _, k := range extraCtrlCombos {
-						keyChip(k.key, k.label, false, func() {
+					ui.Box(c.Key("xk-ctrl-sep")).Size(1, 16).Background(p.border).Margin(0, 2)
+					for idx, k := range extraCtrlCombos {
+						keyChip(k.key, k.label, false, time.Duration(min(idx, 5))*20*time.Millisecond, func() {
 							a.extraCtrl = false
 							a.sendExtraKey(c, tb, k.seq)
 						})
 					}
 				}
 
-				ui.Box(c).Size(1, 16).Background(p.border).Margin(0, 2)
+				ui.Box(c.Key("xk-nav-sep")).Size(1, 16).Background(p.border).Margin(0, 2)
 				for _, k := range extraNavKeys {
-					keyChip(k.key, k.label, false, func() { a.sendExtraKey(c, tb, k.seq) })
+					keyChip(k.key, k.label, false, -1, func() { a.sendExtraKey(c, tb, k.seq) })
 				}
 
-				ui.Box(c).Size(1, 16).Background(p.border).Margin(0, 2)
+				ui.Box(c.Key("xk-sym-sep")).Size(1, 16).Background(p.border).Margin(0, 2)
 				for _, k := range extraSymbolKeys {
-					keyChip(k.key, k.label, false, func() { a.sendExtraKey(c, tb, k.seq) })
+					keyChip(k.key, k.label, false, -1, func() { a.sendExtraKey(c, tb, k.seq) })
 				}
 			})
 		})

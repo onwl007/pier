@@ -641,7 +641,15 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 				c.OnShortcut(ui.Cmd, ui.KeyF, func() { tb.finding = true; tb.findField.SelectAll(c) })
 				if tb.finding {
 					closeFind := func() { tb.finding = false; tb.findText = ""; tb.term.EndSearch(); tb.terminalField.Focus(c) }
-					ui.Row(c.Key("find")).AlignItems(ui.Center).Padding(6, 12).Gap(6).Background(t.Surface).Children(func() {
+					findDur := 160 * time.Millisecond
+					if isCompact(c) {
+						findDur = 300 * time.Millisecond
+					}
+					ui.Row(c.Key("find")).AlignItems(ui.Center).Padding(6, 12).Gap(6).Background(t.Surface).Transition(ui.ElementTransition{
+						Animation: new(motionAnim(findDur)),
+						Enter:     &ui.Motion{Y: -12, Opacity: 0.01},
+						Exit:      &ui.Motion{Y: -10, Opacity: 0},
+					}).Children(func() {
 						glyph(c, "magnifyingglass", iconSearch, 13, t.TextMuted)
 						ui.TextInput(c, &tb.findText).Bind(&tb.findField).Placeholder(m.SessFindPlaceholder()).Grow(1).OnChange(func() { tb.term.Search(tb.findText) }).OnSubmit(tb.term.SearchNext)
 						status := tb.term.SearchStatus()

@@ -380,3 +380,49 @@ func TestSidebarToggleAndMobileDrawerContinuity(t *testing.T) {
 		t.Fatal("expected mobile drawer closed")
 	}
 }
+
+func TestTerminalBarsAndExtraKeysContinuity(t *testing.T) {
+	a, tt := testAppAt(t, filepath.Join(t.TempDir(), "bars-anim.db"))
+	t.Setenv("SHELL", "/bin/sh")
+	a.localShell()
+	tb := a.tabs[0]
+	defer tb.close()
+	tt.Frame()
+
+	// Cmd+F opens find bar, Done closes it.
+	tt.Key(ui.Cmd, ui.KeyF)
+	if !tb.finding {
+		t.Fatal("expected find bar open after Cmd+F")
+	}
+	if err := tt.Click(a.msg(nil).CommonDone()); err != nil {
+		t.Fatalf("close find bar: %v", err)
+	}
+	if tb.finding {
+		t.Fatal("expected find bar closed")
+	}
+
+	// Extra keys bar toggle and Ctrl combo expansion + sibling shift.
+	a.toggleExtraKeys(nil)
+	tt.Frame()
+	if err := tt.Click("Key Ctrl"); err != nil {
+		t.Fatalf("toggle Ctrl in extra keys bar: %v", err)
+	}
+	if !a.extraCtrl {
+		t.Fatal("expected extraCtrl active")
+	}
+	var sent []byte
+	a.extraKeysSendFn = func(_ *tab, data []byte) { sent = append([]byte(nil), data...) }
+	if err := tt.Click("Key ^C"); err != nil {
+		t.Fatalf("click ^C combo chip: %v", err)
+	}
+	if len(sent) != 1 || sent[0] != 0x03 || a.extraCtrl {
+		t.Fatalf("unexpected ^C delivery: sent=%x extraCtrl=%v", sent, a.extraCtrl)
+	}
+
+	// Broadcast bar enter/exit under ReduceMotion.
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	a.broadcast.enabled = true
+	tt.Frame()
+	a.broadcast.enabled = false
+	tt.Frame()
+}
