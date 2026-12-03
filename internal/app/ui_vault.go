@@ -569,19 +569,11 @@ func (a *app) home(c *ui.Context) {
 	t := c.Theme()
 	p := palette(t)
 
-	dur := 260 * time.Millisecond
-	if isCompact(c) {
-		dur = 400 * time.Millisecond
-	}
 	sectionPane := ui.Column(c.Key("vaultSection-" + a.vaultSection)).Grow(1).Basis(0)
 	if a.sidebarAnimDir != 0 {
-		enterY := float32(a.sidebarAnimDir) * 10
-		if isCompact(c) {
-			enterY = float32(a.sidebarAnimDir) * 16
-		}
 		sectionPane.Transition(ui.ElementTransition{
-			Animation: new(motionAnim(dur)),
-			Enter:     &ui.Motion{Y: enterY, Opacity: 0.01},
+			Animation: new(fadeNonMotionAnim),
+			Enter:     &ui.Motion{Opacity: 0.01},
 		})
 	}
 	sectionPane.Children(func() {
@@ -648,12 +640,18 @@ func (a *app) home(c *ui.Context) {
 	})
 }
 
+type groupNavTitleMatch struct{ id string }
+
 func (a *app) vaultHeader(c *ui.Context) {
 	t := c.Theme()
 	p := palette(t)
 	m := a.msg(c)
 	g, inGroup := a.groups[a.vaultSection]
 	visibleCount := len(a.vaultVisibleHosts())
+	navDur := 280 * time.Millisecond
+	if isCompact(c) {
+		navDur = 450 * time.Millisecond
+	}
 
 	hPad := float32(20)
 	if isCompact(c) {
@@ -668,32 +666,47 @@ func (a *app) vaultHeader(c *ui.Context) {
 					rootBtn.Background(p.hover)
 				}
 				rootBtn.Children(func() {
-					ui.Text(c, m.VaultAllHosts()).FontSize(15).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c.Key("bcTitle-root"), m.VaultAllHosts()).FontSize(15).FontWeight(500).TextColor(t.TextMuted).SingleLine().Transition(ui.ElementTransition{
+						Match:        groupNavTitleMatch{id: ""},
+						ScaleContent: true,
+						Animation:    new(motionAnim(navDur)),
+					})
 				})
 				rootBtn.OnClick(func() { a.selectVaultSection("") })
 
 				for i, node := range lineage {
-					ui.Text(c, "›").FontSize(14).TextColor(p.tertiary).SingleLine()
+					ui.Text(c.Key("bcSep-"+node.ID), "›").FontSize(14).TextColor(p.tertiary).SingleLine()
+					titleTrans := ui.ElementTransition{
+						Match:        groupNavTitleMatch{id: node.ID},
+						ScaleContent: true,
+						Animation:    new(motionAnim(navDur)),
+					}
 					if i == len(lineage)-1 {
-						ui.Text(c, node.Name).FontSize(15.5).FontWeight(600).SingleLine().Shrink(1)
+						ui.Text(c.Key("bcLeaf-"+node.ID), node.Name).FontSize(15.5).FontWeight(600).SingleLine().Shrink(1).Transition(titleTrans)
 					} else {
 						crumb := ui.ButtonBase(c.Key("bc-"+node.ID)).Label(node.Name).Padding(2, 4).Radius(4).Justify(ui.Start)
 						if crumb.Hovered() {
 							crumb.Background(p.hover)
 						}
 						crumb.Children(func() {
-							ui.Text(c, node.Name).FontSize(15).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+							ui.Text(c.Key("bcCrumb-"+node.ID), node.Name).FontSize(15).FontWeight(500).TextColor(t.TextMuted).SingleLine().Transition(titleTrans)
 						})
 						crumb.OnClick(func() { a.selectVaultSection(node.ID) })
 					}
 				}
 			} else if a.vaultSection == "recent" {
-				ui.Text(c, m.SidebarRecent()).FontSize(16).FontWeight(600).SingleLine()
+				ui.Text(c.Key("bcTitle-recent"), m.SidebarRecent()).FontSize(16).FontWeight(600).SingleLine()
 			} else {
-				ui.Text(c, m.VaultAllHosts()).FontSize(16).FontWeight(600).SingleLine()
+				ui.Text(c.Key("bcTitle-root"), m.VaultAllHosts()).FontSize(16).FontWeight(600).SingleLine().Transition(ui.ElementTransition{
+					Match:        groupNavTitleMatch{id: ""},
+					ScaleContent: true,
+					Animation:    new(motionAnim(navDur)),
+				})
 			}
 			if visibleCount > 0 {
-				pill(c, fmt.Sprintf("%d", visibleCount), t.Surface, t.TextMuted)
+				ui.Row(c.Key("vaultCountPill")).Padding(2, 6).Radius(5).Background(t.Surface).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Text(c.Key("vaultCountNum"), fmt.Sprintf("%d", visibleCount)).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine().ContentTransition(ui.ContentTransition{Numeric: true})
+				})
 			}
 		})
 
@@ -879,7 +892,7 @@ func (a *app) vaultHostsBody(c *ui.Context, showInspector bool) {
 			if inGroup && q == "" {
 				a.groupDefaultsBar(c, g)
 				if subs := a.childGroups(g.ID); len(subs) > 0 {
-					ui.Row(c.Key("subChips")).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+					ui.Row(c.Key("subChips")).Gap(6).Wrap().AlignItems(ui.Center).ZIndex(1).Children(func() {
 						sectionCaption(c, m.VaultSubgroupsUpper())
 						for _, sub := range subs {
 							a.subgroupChip(c, sub)
@@ -1075,9 +1088,17 @@ func (a *app) subgroupChip(c *ui.Context, g store.Group) {
 			a.grouping = groupDialog{open: true, deleting: true, draft: g}
 		}
 	})
+	navDur := 280 * time.Millisecond
+	if isCompact(c) {
+		navDur = 450 * time.Millisecond
+	}
 	chip.Children(func() {
 		glyph(c, "folder", iconFolder, 13, t.Accent)
-		ui.Text(c, g.Name).FontSize(12).FontWeight(500).SingleLine()
+		ui.Text(c.Key("subChipTitle-"+g.ID), g.Name).FontSize(12).FontWeight(500).SingleLine().Transition(ui.ElementTransition{
+			Match:        groupNavTitleMatch{id: g.ID},
+			ScaleContent: true,
+			Animation:    new(motionAnim(navDur)),
+		}).HitTest(func(x, y float32, r ui.Rect) bool { return false })
 		ui.Text(c, fmt.Sprintf("%d", a.countHostsInGroup(g.ID))).FontSize(11).TextColor(p.tertiary).SingleLine()
 	})
 	chip.OnClick(func() { a.selectVaultSection(g.ID) })

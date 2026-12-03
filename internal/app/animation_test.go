@@ -453,3 +453,48 @@ func TestSessionCardMorphAndSFTPSwitch(t *testing.T) {
 	tb.files.visible = true
 	tt.Frame()
 }
+
+func TestGroupDrillDownBreadcrumbContinuity(t *testing.T) {
+	a, tt := testAppAt(t, filepath.Join(t.TempDir(), "group-nav-anim.db"))
+	ctx := t.Context()
+	rootGrp, err := a.store.SaveGroup(ctx, store.Group{Name: "Cloud"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	subGrp, err := a.store.SaveGroup(ctx, store.Group{Name: "Tokyo", Parent: rootGrp.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.store.SaveHostWithSecret(ctx, store.Host{Label: "edge-tyo", Address: "10.3.0.1", GroupID: subGrp.ID}, nil); err != nil {
+		t.Fatal(err)
+	}
+	a.reload()
+	tt.Frame()
+
+	// Drill into Cloud -> Tokyo via subgroup chip -> back to Cloud via breadcrumb -> All hosts.
+	if err := tt.Click("Group Cloud"); err != nil {
+		t.Fatalf("open Cloud group: %v", err)
+	}
+	if a.vaultSection != rootGrp.ID {
+		t.Fatalf("expected Cloud section, got %q", a.vaultSection)
+	}
+	if err := tt.Click("Folder Tokyo"); err != nil {
+		t.Fatalf("drill into Tokyo subgroup chip: %v", err)
+	}
+	if a.vaultSection != subGrp.ID {
+		t.Fatalf("expected Tokyo section, got %q", a.vaultSection)
+	}
+	if err := tt.Click("Cloud"); err != nil {
+		t.Fatalf("navigate back to Cloud breadcrumb: %v", err)
+	}
+	if a.vaultSection != rootGrp.ID {
+		t.Fatalf("expected back in Cloud section, got %q", a.vaultSection)
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	if err := tt.Click(a.msg(nil).VaultAllHosts()); err != nil {
+		t.Fatalf("navigate back to All hosts under ReduceMotion: %v", err)
+	}
+	if a.vaultSection != "" {
+		t.Fatalf("expected All hosts section, got %q", a.vaultSection)
+	}
+}
