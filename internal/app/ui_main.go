@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
@@ -95,14 +96,14 @@ func (a *app) shortcuts(c *ui.Context) {
 	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyBracketRight, func() { a.cycleTab(c, 1) })
 	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyBracketLeft, func() { a.cycleTab(c, -1) })
 	for i := range min(len(a.tabs), 9) {
-		c.OnShortcut(ui.Cmd, ui.Key1+ui.Key(i), func() { a.selectTab(c, i) })
+		c.OnShortcut(ui.Cmd, ui.Key1+ui.Key(i), func() { a.selectTabFrom(c, i, true) })
 	}
 }
 
 // cycleTab moves to the next (1) or previous (-1) tab, through the Vault home page.
 func (a *app) cycleTab(c *ui.Context, d int) {
 	n := len(a.tabs) + 1 // with home, at -1
-	a.selectTab(c, (a.active+1+d+n)%n-1)
+	a.selectTabFrom(c, (a.active+1+d+n)%n-1, true)
 }
 
 // hostKeyView asks whether to trust a server never connected to before,
@@ -165,8 +166,60 @@ func (a *app) tabBar(c *ui.Context) {
 	}
 	rightPad := max(bar.Right+8, 10)
 
-	ui.Row(c.Key("tabbar")).Height(h).Padding(0, rightPad, 0, leftPad).Gap(4).AlignItems(ui.Center).
-		DragWindow().Children(func() {
+	barEl := ui.Row(c.Key("tabbar")).Bind(&a.tabBarHandle).Height(h).Padding(0, rightPad, 0, leftPad).Gap(4).AlignItems(ui.Center).
+		DragWindow()
+
+	barRect := a.tabBarHandle.Bounds(c)
+	var activeHandle *ui.Handle
+	if a.active < 0 || a.active >= len(a.tabs) {
+		activeHandle = &a.homeTabHandle
+	} else {
+		activeHandle = &a.tabs[a.active].tabBtn
+	}
+	targetRect := activeHandle.Bounds(c)
+	pillReady := barRect.W > 0 && targetRect.W > 0
+	resized := a.lastTabBarW > 0 && (barRect.W != a.lastTabBarW || compact != a.lastTabBarCompact)
+	if barRect.W > 0 {
+		a.lastTabBarW = barRect.W
+		a.lastTabBarCompact = compact
+	}
+	dur := capsuleDuration(c, a.tabAnimKeyboard)
+
+	barEl.Children(func() {
+		if pillReady {
+			targetLeft := targetRect.X - barRect.X
+			targetRight := targetRect.X + targetRect.W - barRect.X
+			targetTop := targetRect.Y - barRect.Y
+			targetH := targetRect.H
+
+			var curLeft, curRight float32
+			if resized {
+				curLeft = barEl.Jump("tabPillLeft", targetLeft)
+				curRight = barEl.Jump("tabPillRight", targetRight)
+			} else {
+				leftAnim, rightAnim := capsuleEdgeAnims(dur, a.tabAnimDir)
+				curLeft = barEl.AnimateTo("tabPillLeft", targetLeft, leftAnim)
+				curRight = barEl.AnimateTo("tabPillRight", targetRight, rightAnim)
+			}
+			curW := max(float32(0), curRight-curLeft)
+			stretch := float32(0)
+			if curW > targetRect.W && targetRect.W > 0 {
+				stretch = min(1, (curW-targetRect.W)/max(targetRect.W*0.6, 24))
+			}
+			scaleY := float32(1) - 0.15*stretch
+
+			ui.Box(c.Key("tabActivePill")).
+				Absolute().
+				Left(curLeft).
+				Top(targetTop).
+				Size(curW, targetH).
+				Radius(6).
+				Background(p.active).
+				Scale(1, scaleY).
+				ZIndex(-1).
+				HitTest(func(x, y float32, r ui.Rect) bool { return false })
+		}
+
 		caps := a.caps()
 		if compact {
 			ghostIconButton(c, "showSidebar", m.SidebarShow(), m.SidebarShowTip(a.modKey()),
@@ -176,7 +229,7 @@ func (a *app) tabBar(c *ui.Context) {
 				"sidebar.leading", iconSidebar, false, t.TextMuted, func() { a.sidebarHidden = false })
 		}
 
-		a.tabButton(c, -1, "home", "house", iconHome, m.TabVault(), tabConnected)
+		a.tabButton(c, -1, "home", "house", iconHome, m.TabVault(), tabConnected, pillReady, dur)
 
 		if a.sidebarHidden && !compact && caps.LocalShell {
 			ghostIconButton(c, "tabLocal", m.SidebarLocalShell(), m.SidebarNewLocalShellTip(),
@@ -194,7 +247,7 @@ func (a *app) tabBar(c *ui.Context) {
 					if tb.files != nil && tb.files.visible {
 						sfName, fb = "folder", iconFolder
 					}
-					a.tabButton(c, i, tb.id, sfName, fb, a.tabLabel(i), tb.state)
+					a.tabButton(c, i, tb.id, sfName, fb, a.tabLabel(i), tb.state, pillReady, dur)
 				}
 
 				ghostIconButton(c, "tabQuick", m.TabQuickConnect(), m.TabQuickConnectTip(a.modKey()),
@@ -268,16 +321,27 @@ func (a *app) tabActiveForwardCount(tb *tab) int {
 	return n
 }
 
-func (a *app) tabButton(c *ui.Context, i int, key any, sfName string, ic *ui.SVG, label string, state tabState) {
+func (a *app) tabButton(c *ui.Context, i int, key any, sfName string, ic *ui.SVG, label string, state tabState, pillReady bool, dur time.Duration) {
 	t := c.Theme()
 	p := palette(t)
 	m := a.msg(c)
 	active := a.active == i
 	b := ui.ButtonBase(c.Key(key)).Label(label).Height(28).Padding(0, 9).Radius(6).Gap(6).AlignItems(ui.Center).MaxWidth(210).Shrink(0)
+	if i < 0 {
+		b.Bind(&a.homeTabHandle)
+	} else {
+		b.Bind(&a.tabs[i].tabBtn)
+		b.Transition(ui.ElementTransition{
+			Position:  true,
+			Animation: new(motionAnim(dur)),
+			Enter:     &ui.Motion{X: -8, Scale: 0.92, Opacity: 0},
+			Exit:      &ui.Motion{X: -8, Scale: 0.92, Opacity: 0},
+		})
+	}
 	switch {
-	case active:
+	case active && !pillReady:
 		b.Background(p.active)
-	case b.Hovered():
+	case !active && b.Hovered():
 		b.Background(p.hover)
 	}
 	if i >= 0 {
@@ -309,9 +373,10 @@ func (a *app) tabButton(c *ui.Context, i int, key any, sfName string, ic *ui.SVG
 		textCol = t.Text
 		weight = 500
 	}
+	fg := b.AnimateColor("tabFg", textCol, fadeNonMotionAnim)
 	b.Children(func() {
 		if i < 0 {
-			glyph(c, sfName, ic, 13, textCol)
+			glyph(c, sfName, ic, 13, fg)
 		} else {
 			statusCol := t.Success
 			switch state {
@@ -322,7 +387,7 @@ func (a *app) tabButton(c *ui.Context, i int, key any, sfName string, ic *ui.SVG
 			}
 			dot(c, 6, statusCol)
 		}
-		ui.Text(c, label).FontSize(12).FontWeight(weight).TextColor(textCol).SingleLine().Shrink(1)
+		ui.Text(c, label).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine().Shrink(1)
 		if i >= 0 {
 			x := ui.ButtonBase(c.Key("close")).Label(m.TabClose()).Size(16, 16).Center().Radius(4)
 			if x.Hovered() {
@@ -336,20 +401,42 @@ func (a *app) tabButton(c *ui.Context, i int, key any, sfName string, ic *ui.SVG
 
 // content shows the active tab, or the Vault home page.
 func (a *app) content(c *ui.Context) {
-	if a.active < 0 || a.active >= len(a.tabs) {
-		a.home(c)
-		return
-	}
-	tb := a.tabs[a.active]
-	if layout := tb.split; layout != nil {
-		split := ui.SplitPercent
-		if layout.stacked {
-			split = ui.SplitVerticalPercent
+	var contentKey any = "content-vault"
+	var tb *tab
+	if a.active >= 0 && a.active < len(a.tabs) {
+		tb = a.tabs[a.active]
+		if tb.split != nil {
+			contentKey = tb.split
+		} else {
+			contentKey = tb.id
 		}
-		split(c.Key(layout), &layout.percent, func() { a.sessionPane(c, layout.first) }, func() { a.sessionPane(c, layout.second) }).SplitReset(50).Grow(1)
-		return
 	}
-	a.sessionPane(c, tb)
+	pane := ui.Column(c.Key(contentKey)).Grow(1).Basis(0)
+	if a.tabAnimDir != 0 {
+		enterX := float32(a.tabAnimDir) * 20
+		if isCompact(c) {
+			enterX = float32(a.tabAnimDir) * 32
+		}
+		pane.Transition(ui.ElementTransition{
+			Animation: new(motionAnim(capsuleDuration(c, a.tabAnimKeyboard))),
+			Enter:     &ui.Motion{X: enterX, Opacity: 0.01},
+		})
+	}
+	pane.Children(func() {
+		if tb == nil {
+			a.home(c)
+			return
+		}
+		if layout := tb.split; layout != nil {
+			split := ui.SplitPercent
+			if layout.stacked {
+				split = ui.SplitVerticalPercent
+			}
+			split(c.Key(layout), &layout.percent, func() { a.sessionPane(c, layout.first) }, func() { a.sessionPane(c, layout.second) }).SplitReset(50).Grow(1)
+			return
+		}
+		a.sessionPane(c, tb)
+	})
 }
 
 type terminalSplit struct {
@@ -362,6 +449,21 @@ type terminalSplit struct {
 func (s *terminalSplit) detach() { s.first.split = nil; s.second.split = nil }
 
 func (a *app) selectTab(c *ui.Context, i int) {
+	a.selectTabFrom(c, i, false)
+}
+
+func (a *app) selectTabFrom(c *ui.Context, i int, keyboard bool) {
+	prev := a.active
+	switch {
+	case i > prev:
+		a.tabAnimDir = 1
+	case i < prev:
+		a.tabAnimDir = -1
+	default:
+		a.tabAnimDir = 0
+	}
+	a.tabAnimKeyboard = keyboard
+
 	wasVault := a.active < 0
 	a.active = i
 	if i < 0 {

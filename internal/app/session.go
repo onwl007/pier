@@ -40,6 +40,8 @@ func (a *app) newTab() *tab {
 	t := &tab{id: a.nextID}
 	a.tabs = append(a.tabs, t)
 	a.active = len(a.tabs) - 1
+	a.tabAnimDir = 1
+	a.tabAnimKeyboard = false
 	a.sidebarHidden = true
 	return t
 }

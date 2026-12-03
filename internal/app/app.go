@@ -28,6 +28,7 @@ const (
 type tab struct {
 	split           *terminalSplit
 	pane            ui.Handle
+	tabBtn          ui.Handle
 	log             *sessionLog
 	files           *fileBrowser
 	rules           []store.ForwardRule
@@ -106,9 +107,15 @@ type app struct {
 	query            string
 	loadErr          string
 
-	tabs   []*tab
-	active int // index into tabs, -1 for the home page
-	nextID int
+	tabs              []*tab
+	active            int // index into tabs, -1 for the home page
+	nextID            int
+	tabBarHandle      ui.Handle
+	homeTabHandle     ui.Handle
+	tabAnimDir        int     // -1 moving left, +1 moving right, 0 stationary
+	tabAnimKeyboard   bool    // true when last tab switch was triggered by keyboard shortcut
+	lastTabBarW       float32 // tracks window width to exempt resize from capsule motion
+	lastTabBarCompact bool
 
 	forwardRuns   map[string]*activeForward
 	forwarding    forwardDialog
