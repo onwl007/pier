@@ -42,6 +42,34 @@ func capsuleEdgeAnims(dur time.Duration, dir int) (lead, trail ui.Animation) {
 	return trail, lead
 }
 
+// modalSheetTransition gives modal form/tool panels a smooth, opaque scale-in
+// entrance while keeping click hitboxes aligned with their resting geometry.
+func modalSheetTransition(c *ui.Context) ui.ElementTransition {
+	dur := 240 * time.Millisecond
+	if isCompact(c) {
+		dur = 380 * time.Millisecond
+	}
+	return ui.ElementTransition{
+		Colors:    true,
+		Animation: new(motionAnim(dur)),
+		Enter:     &ui.Motion{Scale: 0.96, Opacity: 0.01},
+	}
+}
+
+// formSectionTransition smoothly fades conditional form fields when segmented
+// controls switch modes without collapsing input hitboxes.
+func formSectionTransition(c *ui.Context) ui.ElementTransition {
+	dur := 200 * time.Millisecond
+	if isCompact(c) {
+		dur = 300 * time.Millisecond
+	}
+	return ui.ElementTransition{
+		Colors:    true,
+		Animation: new(motionAnim(dur)),
+		Enter:     &ui.Motion{Scale: 0.98, Opacity: 0.01},
+	}
+}
+
 // uiPalette extends ui.Theme with subtle Apple / Win11 / GNOME surface tiers.
 type uiPalette struct {
 	canvas       ui.Color

@@ -53,7 +53,7 @@ func (a *app) syncFolderView(c *ui.Context) {
 	t := c.Theme()
 	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c).Width(modalWidth(c, 470)).Gap(14).Children(func() {
+		ui.Column(c.Key("syncModal")).Width(modalWidth(c, 470)).Gap(14).Transition(modalSheetTransition(c)).Children(func() {
 			sheetHeader(c, m.SyncTitle(), m.SyncSub())
 			insetCard(c, m.SyncSecLocation(), func() {
 				ui.Row(c).Gap(6).Children(func() {

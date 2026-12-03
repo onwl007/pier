@@ -340,7 +340,7 @@ func (a *app) forwardsView(c *ui.Context) {
 	m := a.msg(c)
 	services := c.Services()
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c).Width(modalWidth(c, 520)).Gap(14).Children(func() {
+		ui.Column(c.Key("forwardsModal")).Width(modalWidth(c, 520)).Gap(14).Transition(modalSheetTransition(c)).Children(func() {
 			title := m.FwdNewRuleTitle()
 			if d.standalone {
 				if d.draft.ID != "" {

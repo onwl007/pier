@@ -119,7 +119,7 @@ func (a *app) backupView(c *ui.Context) {
 	t := c.Theme()
 	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c).Width(modalWidth(c, 470)).Gap(14).Children(func() {
+		ui.Column(c.Key("backupModal")).Width(modalWidth(c, 470)).Gap(14).Transition(modalSheetTransition(c)).Children(func() {
 			sheetHeader(c, m.BackupTitle(), m.BackupSub())
 			if d.busy {
 				ui.Row(c).Padding(16).Center().Children(func() { ui.Spinner(c) })

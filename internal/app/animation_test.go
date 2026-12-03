@@ -498,3 +498,35 @@ func TestGroupDrillDownBreadcrumbContinuity(t *testing.T) {
 		t.Fatalf("expected All hosts section, got %q", a.vaultSection)
 	}
 }
+
+func TestModalSheetsAndDynamicFormFields(t *testing.T) {
+	a, tt := testAppAt(t, filepath.Join(t.TempDir(), "modal-anim.db"))
+	tt.Frame()
+
+	// Open New Host modal via shortcut, switch auth segmented modes rapidly, then close.
+	tt.Key(ui.Cmd, ui.KeyN)
+	if !a.form.open {
+		t.Fatal("expected host form modal open")
+	}
+	a.form.auth = formKey
+	tt.Frame()
+	a.form.auth = formAgent
+	tt.Frame()
+	a.form.auth = formPassword
+	tt.Frame()
+	if err := tt.Click(a.msg(nil).CommonCancel()); err != nil {
+		t.Fatalf("cancel host form: %v", err)
+	}
+	if a.form.open {
+		t.Fatal("expected host form closed")
+	}
+
+	// Open Settings modal under ReduceMotion and compact viewport.
+	tt.SetSize(480, 760)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Key(ui.Cmd, ui.KeyComma)
+	if !a.settings.open {
+		t.Fatal("expected settings modal open")
+	}
+	tt.Frame()
+}

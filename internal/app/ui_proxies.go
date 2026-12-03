@@ -217,7 +217,7 @@ func (a *app) proxiesView(c *ui.Context) {
 		a.openProxies()
 	}
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c).Width(modalWidth(c, 480)).Gap(14).Children(func() {
+		ui.Column(c.Key("proxiesModal")).Width(modalWidth(c, 480)).Gap(14).Transition(modalSheetTransition(c)).Children(func() {
 			sheetHeader(c, m.ProxyTitle(), m.ProxySubtitle(a.keychainName(m)))
 			if d.err != "" {
 				ui.Text(c, d.err).FontSize(12).TextColor(t.Danger)
