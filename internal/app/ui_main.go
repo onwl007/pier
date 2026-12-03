@@ -129,6 +129,15 @@ func (a *app) cycleTab(c *ui.Context, d int) {
 	a.selectTabFrom(c, (a.active+1+d+n)%n-1, true)
 }
 
+type sessionCardMatch struct{ tabID int }
+
+func sessionTransitionDuration(c *ui.Context) time.Duration {
+	if isCompact(c) {
+		return 400 * time.Millisecond
+	}
+	return 260 * time.Millisecond
+}
+
 // hostKeyView asks whether to trust a server never connected to before,
 // showing its key's fingerprint.
 func (a *app) hostKeyView(c *ui.Context, tb *tab) {
@@ -136,8 +145,15 @@ func (a *app) hostKeyView(c *ui.Context, tb *tab) {
 	p := palette(t)
 	m := a.msg(c)
 	k := tb.ask.key
+	dur := sessionTransitionDuration(c)
 	ui.Column(c.Key("hostKey")).Grow(1).Center().Padding(24).Background(p.canvas).Children(func() {
-		ui.Column(c).Width(480).Padding(24).Gap(14).Radius(12).Background(p.elevated).Border(1, p.border).AlignItems(ui.Center).Children(func() {
+		ui.Column(c.Key("hostKeyCard")).Width(480).Padding(24).Gap(14).Radius(12).Background(p.elevated).Border(1, p.border).AlignItems(ui.Center).Transition(ui.ElementTransition{
+			Position:  true,
+			Size:      true,
+			Match:     sessionCardMatch{tabID: tb.id},
+			Animation: new(motionAnim(dur)),
+			Enter:     &ui.Motion{Scale: 0.96, Opacity: 0.01},
+		}).Children(func() {
 			ui.Box(c).Size(44, 44).Radius(12).Background(p.accentSoft).Center().Children(func() {
 				glyph(c, "checkmark.shield", iconShield, 22, t.Accent)
 			})
@@ -546,6 +562,14 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 	t := c.Theme()
 	p := palette(t)
 	m := a.msg(c)
+	dur := sessionTransitionDuration(c)
+	cardTrans := ui.ElementTransition{
+		Position:  true,
+		Size:      true,
+		Match:     sessionCardMatch{tabID: tb.id},
+		Animation: new(motionAnim(dur)),
+		Enter:     &ui.Motion{Scale: 0.96, Opacity: 0.01},
+	}
 	ui.Column(c.Key(tb.id)).Bind(&tb.pane).Grow(1).Children(func() {
 		if tb.hopStatus != "" && (tb.state == tabConnecting || tb.state == tabFailed) {
 			ui.Row(c).Padding(6, 14).Background(t.Surface).AlignItems(ui.Center).Gap(8).Children(func() {
@@ -558,7 +582,7 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 		case tabConnecting:
 			if ch := tb.challenge; ch != nil {
 				ui.Column(c.Key(ch)).Grow(1).Center().Padding(24).Background(p.canvas).Children(func() {
-					ui.Column(c).Width(420).Padding(22).Gap(12).Radius(12).Background(p.elevated).Border(1, p.border).Children(func() {
+					ui.Column(c.Key("challengeCard")).Width(420).Padding(22).Gap(12).Radius(12).Background(p.elevated).Border(1, p.border).Transition(cardTrans).Children(func() {
 						sheetHeader(c, m.SessAuthTo(ch.host), ch.instruction)
 						ui.Scroll(c).MaxHeight(260).Children(func() {
 							ui.Column(c).Gap(8).Children(func() {
@@ -587,19 +611,21 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 				break
 			}
 			ui.Column(c).Grow(1).Center().Gap(12).Background(p.canvas).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, m.SessConnectingTo(tb.host.Target())).FontSize(13.5).FontWeight(500)
-				if r := a.route(tb.host); r != "" {
-					ui.Text(c, m.InspViaRoute(r)).FontSize(12).TextColor(t.TextMuted)
-				}
-				if ui.Button(c.Key("cancel"), m.CommonCancel()).Clicked() {
-					tb.close()
-					tb.state, tb.err = tabFailed, m.SessCanceled()
-				}
+				ui.Column(c.Key("connectingCard")).Padding(20, 28).Gap(12).Radius(12).AlignItems(ui.Center).Transition(cardTrans).Children(func() {
+					ui.Spinner(c)
+					ui.Text(c, m.SessConnectingTo(tb.host.Target())).FontSize(13.5).FontWeight(500)
+					if r := a.route(tb.host); r != "" {
+						ui.Text(c, m.InspViaRoute(r)).FontSize(12).TextColor(t.TextMuted)
+					}
+					if ui.Button(c.Key("cancel"), m.CommonCancel()).Clicked() {
+						tb.close()
+						tb.state, tb.err = tabFailed, m.SessCanceled()
+					}
+				})
 			})
 		case tabFailed:
 			ui.Column(c).Grow(1).Center().Padding(24).Background(p.canvas).Children(func() {
-				ui.Column(c).Width(500).Padding(24).Gap(12).Radius(12).Background(p.elevated).Border(1, p.border).AlignItems(ui.Center).Children(func() {
+				ui.Column(c.Key("failedCard")).Width(500).Padding(24).Gap(12).Radius(12).Background(p.elevated).Border(1, p.border).AlignItems(ui.Center).Transition(cardTrans).Children(func() {
 					ui.Box(c).Size(44, 44).Radius(12).Background(t.Danger.Alpha(0.14)).Center().Children(func() {
 						glyph(c, "exclamationmark.triangle", iconWarning, 22, t.Danger)
 					})
@@ -634,63 +660,77 @@ func (a *app) sessionPane(c *ui.Context, tb *tab) {
 			})
 		default:
 			if tb.files != nil && tb.files.visible && tb.state == tabConnected {
-				a.filesView(c, tb)
+				ui.Column(c.Key("pane-sftp")).Grow(1).Basis(0).Transition(ui.ElementTransition{
+					Animation: new(motionAnim(dur)),
+					Enter:     &ui.Motion{X: 20, Opacity: 0.01},
+				}).Children(func() {
+					a.filesView(c, tb)
+				})
 				return
 			}
-			if tb.term != nil {
-				c.OnShortcut(ui.Cmd, ui.KeyF, func() { tb.finding = true; tb.findField.SelectAll(c) })
-				if tb.finding {
-					closeFind := func() { tb.finding = false; tb.findText = ""; tb.term.EndSearch(); tb.terminalField.Focus(c) }
-					findDur := 160 * time.Millisecond
-					if isCompact(c) {
-						findDur = 300 * time.Millisecond
-					}
-					ui.Row(c.Key("find")).AlignItems(ui.Center).Padding(6, 12).Gap(6).Background(t.Surface).Transition(ui.ElementTransition{
-						Animation: new(motionAnim(findDur)),
-						Enter:     &ui.Motion{Y: -12, Opacity: 0.01},
-						Exit:      &ui.Motion{Y: -10, Opacity: 0},
-					}).Children(func() {
-						glyph(c, "magnifyingglass", iconSearch, 13, t.TextMuted)
-						ui.TextInput(c, &tb.findText).Bind(&tb.findField).Placeholder(m.SessFindPlaceholder()).Grow(1).OnChange(func() { tb.term.Search(tb.findText) }).OnSubmit(tb.term.SearchNext)
-						status := tb.term.SearchStatus()
-						monoPill(c, fmt.Sprintf("%d / %d", status.Selected, status.Total), p.elevated, t.TextMuted)
-						ui.Button(c, m.CommonPrevious()).OnClick(tb.term.SearchPrevious)
-						ui.Button(c, m.CommonNext()).OnClick(tb.term.SearchNext)
-						ui.Button(c, m.CommonDone()).OnClick(closeFind)
-						c.OnShortcut(0, ui.KeyEscape, closeFind)
-					})
-					ui.Divider(c)
-				}
-				view := terminal.View(c.Key("term"), tb.term).Label(m.TabTerminal() + " " + a.tabLabel(slices.Index(a.tabs, tb))).Bind(&tb.terminalField).Grow(1)
-				if tb == a.tabs[a.active] {
-					view.AutoFocus()
-				}
-				if tb.state == tabConnected {
-					if a.showExtraKeys(c) {
-						a.terminalExtraKeysBar(c, tb)
-					}
-					a.terminalStatusBar(c, tb)
-				}
-			} else if tb.state == tabConnected && a.showExtraKeys(c) {
-				ui.Spacer(c)
-				a.terminalExtraKeysBar(c, tb)
-			}
-			if tb.state == tabClosed {
-				ui.Divider(c)
-				ui.Row(c).Padding(8, 14).Gap(10).AlignItems(ui.Center).Background(t.Danger.Alpha(0.11)).Children(func() {
-					dot(c, 7, t.Danger)
-					message := m.SessDisconnected(tb.host.Target())
-					if tb.local {
-						message = m.SessLocalExited()
-					}
-					ui.Text(c, message).FontSize(12.5).FontWeight(500).Grow(1)
-					a.pendingRetry(c, tb)
-					if ui.PrimaryButton(c.Key("reconnect"), m.SessReconnect()).Clicked() {
-						tb.attempts = 0
-						a.reconnect(tb)
-					}
+			termWrap := ui.Column(c.Key("pane-term")).Grow(1).Basis(0)
+			if tb.files != nil {
+				termWrap.Transition(ui.ElementTransition{
+					Animation: new(motionAnim(dur)),
+					Enter:     &ui.Motion{X: -20, Opacity: 0.01},
 				})
 			}
+			termWrap.Children(func() {
+				if tb.term != nil {
+					c.OnShortcut(ui.Cmd, ui.KeyF, func() { tb.finding = true; tb.findField.SelectAll(c) })
+					if tb.finding {
+						closeFind := func() { tb.finding = false; tb.findText = ""; tb.term.EndSearch(); tb.terminalField.Focus(c) }
+						findDur := 160 * time.Millisecond
+						if isCompact(c) {
+							findDur = 300 * time.Millisecond
+						}
+						ui.Row(c.Key("find")).AlignItems(ui.Center).Padding(6, 12).Gap(6).Background(t.Surface).Transition(ui.ElementTransition{
+							Animation: new(motionAnim(findDur)),
+							Enter:     &ui.Motion{Y: -12, Opacity: 0.01},
+							Exit:      &ui.Motion{Y: -10, Opacity: 0},
+						}).Children(func() {
+							glyph(c, "magnifyingglass", iconSearch, 13, t.TextMuted)
+							ui.TextInput(c, &tb.findText).Bind(&tb.findField).Placeholder(m.SessFindPlaceholder()).Grow(1).OnChange(func() { tb.term.Search(tb.findText) }).OnSubmit(tb.term.SearchNext)
+							status := tb.term.SearchStatus()
+							monoPill(c, fmt.Sprintf("%d / %d", status.Selected, status.Total), p.elevated, t.TextMuted)
+							ui.Button(c, m.CommonPrevious()).OnClick(tb.term.SearchPrevious)
+							ui.Button(c, m.CommonNext()).OnClick(tb.term.SearchNext)
+							ui.Button(c, m.CommonDone()).OnClick(closeFind)
+							c.OnShortcut(0, ui.KeyEscape, closeFind)
+						})
+						ui.Divider(c)
+					}
+					view := terminal.View(c.Key("term"), tb.term).Label(m.TabTerminal() + " " + a.tabLabel(slices.Index(a.tabs, tb))).Bind(&tb.terminalField).Grow(1)
+					if tb == a.tabs[a.active] {
+						view.AutoFocus()
+					}
+					if tb.state == tabConnected {
+						if a.showExtraKeys(c) {
+							a.terminalExtraKeysBar(c, tb)
+						}
+						a.terminalStatusBar(c, tb)
+					}
+				} else if tb.state == tabConnected && a.showExtraKeys(c) {
+					ui.Spacer(c)
+					a.terminalExtraKeysBar(c, tb)
+				}
+				if tb.state == tabClosed {
+					ui.Divider(c)
+					ui.Row(c).Padding(8, 14).Gap(10).AlignItems(ui.Center).Background(t.Danger.Alpha(0.11)).Children(func() {
+						dot(c, 7, t.Danger)
+						message := m.SessDisconnected(tb.host.Target())
+						if tb.local {
+							message = m.SessLocalExited()
+						}
+						ui.Text(c, message).FontSize(12.5).FontWeight(500).Grow(1)
+						a.pendingRetry(c, tb)
+						if ui.PrimaryButton(c.Key("reconnect"), m.SessReconnect()).Clicked() {
+							tb.attempts = 0
+							a.reconnect(tb)
+						}
+					})
+				}
+			})
 		}
 	})
 }

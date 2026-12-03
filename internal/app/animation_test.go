@@ -426,3 +426,30 @@ func TestTerminalBarsAndExtraKeysContinuity(t *testing.T) {
 	a.broadcast.enabled = false
 	tt.Frame()
 }
+
+func TestSessionCardMorphAndSFTPSwitch(t *testing.T) {
+	a, tt := testAppAt(t, filepath.Join(t.TempDir(), "session-anim.db"))
+	tb := &tab{
+		id:    1,
+		host:  store.Host{Label: "prod", Address: "10.2.0.1"},
+		state: tabConnecting,
+	}
+	a.tabs = []*tab{tb}
+	a.active = 0
+	tt.Frame()
+
+	// Morph from connecting spinner card -> failed card -> connected SFTP -> terminal.
+	tb.state = tabFailed
+	tb.err = "connection refused"
+	tt.Frame()
+
+	tb.state = tabConnected
+	tb.files = &fileBrowser{visible: true}
+	tt.Frame()
+	tb.files.visible = false
+	tt.Frame()
+
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tb.files.visible = true
+	tt.Frame()
+}
