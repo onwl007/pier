@@ -31,12 +31,30 @@ func (a *app) view(c *ui.Context) {
 		c.Root().Background(ui.Transparent)
 	}
 	compact := isCompact(c)
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+	rootRow := ui.Row(c.Key("rootShell")).Fill().AlignItems(ui.Stretch)
+	bgScaleTarget := float32(1)
+	if compact && a.mobileDrawer {
+		bgScaleTarget = 0.94
+	}
+	bgScale := rootRow.AnimateTo("mobileDrawerBgScale", bgScaleTarget, motionAnim(400*time.Millisecond))
+	if bgScale < 0.999 {
+		rootRow.Scale(bgScale, bgScale)
+	}
+	rootRow.Children(func() {
 		if !compact && !a.sidebarHidden {
+			sideDur := 260 * time.Millisecond
+			if a.sidebarKeyboard {
+				sideDur = 180 * time.Millisecond
+			}
 			side := ui.Column(c.Key("sidebar")).Width(sidebarWidth).Shrink(0)
 			if !c.Vibrancy() {
 				side.Background(p.sidebarSolid)
 			}
+			side.Transition(ui.ElementTransition{
+				Animation: new(motionAnim(sideDur)),
+				Enter:     &ui.Motion{X: -28, Opacity: 0.01},
+				Exit:      &ui.Motion{X: -28, Opacity: 0.01},
+			})
 			side.Children(func() { a.sidebar(c) })
 			ui.Divider(c)
 		}
@@ -50,7 +68,12 @@ func (a *app) view(c *ui.Context) {
 		_, wh := c.Size()
 		drawerH := max(320, wh-96)
 		ui.Modal(c, &a.mobileDrawer, func() {
-			ui.Column(c.Key("mobileDrawer")).Width(modalWidth(c, 300)).Height(drawerH).Children(func() {
+			drawer := ui.Column(c.Key("mobileDrawer")).Width(modalWidth(c, 300)).Height(drawerH).Background(p.sidebarSolid).Radius(12)
+			drawer.Transition(ui.ElementTransition{
+				Animation: new(motionAnim(400 * time.Millisecond)),
+				Enter:     &ui.Motion{X: -36, Opacity: 0.01},
+			})
+			drawer.Children(func() {
 				a.sidebar(c)
 			})
 		})
@@ -83,7 +106,7 @@ func (a *app) shortcuts(c *ui.Context) {
 	if a.lock.verifier != nil {
 		c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyL, a.lockNow)
 	}
-	c.OnShortcut(ui.Cmd, ui.KeyBackslash, func() { a.sidebarHidden = !a.sidebarHidden })
+	c.OnShortcut(ui.Cmd, ui.KeyBackslash, func() { a.sidebarKeyboard = true; a.sidebarHidden = !a.sidebarHidden })
 	c.OnShortcut(ui.Cmd, ui.KeyComma, a.openSettings)
 	c.OnShortcut(ui.Cmd, ui.KeyT, a.quickConnect)
 	c.OnShortcut(ui.Cmd, ui.KeyK, func() { a.commandPaletteFrom(true) })
@@ -226,7 +249,7 @@ func (a *app) tabBar(c *ui.Context) {
 				"sidebar.leading", iconSidebar, a.mobileDrawer, ui.Transparent, func() { a.mobileDrawer = !a.mobileDrawer })
 		} else if a.sidebarHidden {
 			ghostIconButton(c, "showSidebar", m.SidebarShow(), m.SidebarShowTip(a.modKey()),
-				"sidebar.leading", iconSidebar, false, t.TextMuted, func() { a.sidebarHidden = false })
+				"sidebar.leading", iconSidebar, false, t.TextMuted, func() { a.sidebarKeyboard = false; a.sidebarHidden = false })
 		}
 
 		a.tabButton(c, -1, "home", "house", iconHome, m.TabVault(), tabConnected, pillReady, dur)

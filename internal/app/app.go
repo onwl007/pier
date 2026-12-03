@@ -119,6 +119,7 @@ type app struct {
 	sidebarListHandle  ui.Handle
 	sidebarNavHandles  map[string]*ui.Handle
 	sidebarAnimDir     int     // -1 moving up, +1 moving down, 0 stationary
+	sidebarKeyboard    bool    // true when sidebar toggled via keyboard shortcut
 	lastSidebarW       float32 // tracks sidebar width to exempt resize from capsule motion
 	lastSidebarCompact bool
 	viewModeHandle     ui.Handle

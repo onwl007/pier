@@ -345,3 +345,38 @@ func TestCommandPaletteAndSearchFiltering(t *testing.T) {
 	a.launcher.query = "proxy"
 	tt.Frame()
 }
+
+func TestSidebarToggleAndMobileDrawerContinuity(t *testing.T) {
+	a, tt := testAppAt(t, filepath.Join(t.TempDir(), "drawer-anim.db"))
+	tt.Frame()
+
+	// Desktop keyboard toggle (Cmd+\) sets sidebarKeyboard and hides/shows sidebar.
+	tt.Key(ui.Cmd, ui.KeyBackslash)
+	if !a.sidebarHidden || !a.sidebarKeyboard {
+		t.Fatalf("expected sidebar hidden via keyboard: hidden=%v kbd=%v", a.sidebarHidden, a.sidebarKeyboard)
+	}
+	if err := tt.Click(a.msg(nil).SidebarShow()); err != nil {
+		t.Fatalf("click show sidebar: %v", err)
+	}
+	if a.sidebarHidden || a.sidebarKeyboard {
+		t.Fatalf("expected sidebar shown via pointer: hidden=%v kbd=%v", a.sidebarHidden, a.sidebarKeyboard)
+	}
+
+	// Compact viewport mobile drawer open/close and ReduceMotion.
+	tt.SetSize(480, 760)
+	tt.Frame()
+	if err := tt.Click(a.msg(nil).SidebarShow()); err != nil {
+		t.Fatalf("open mobile drawer: %v", err)
+	}
+	if !a.mobileDrawer {
+		t.Fatal("expected mobile drawer open")
+	}
+	tt.Frame()
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	if err := tt.Click(a.msg(nil).SidebarHide()); err != nil {
+		t.Fatalf("close mobile drawer under ReduceMotion: %v", err)
+	}
+	if a.mobileDrawer {
+		t.Fatal("expected mobile drawer closed")
+	}
+}
