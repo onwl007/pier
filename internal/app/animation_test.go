@@ -304,3 +304,44 @@ func TestHostInspectorExpansionAndSwitch(t *testing.T) {
 		t.Fatalf("expected mobile inspector open for alpha: open=%v sel=%q", a.mobileInspector, a.selected)
 	}
 }
+
+func TestCommandPaletteAndSearchFiltering(t *testing.T) {
+	a, tt := testAppAt(t, filepath.Join(t.TempDir(), "palette-anim.db"))
+	ctx := t.Context()
+	for _, h := range []store.Host{
+		{Label: "api-prod", Address: "10.1.0.1"},
+		{Label: "db-staging", Address: "10.1.0.2"},
+	} {
+		if _, err := a.store.SaveHostWithSecret(ctx, h, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.reload()
+	tt.Frame()
+
+	// Keyboard shortcut sets keyboard flag for faster duration.
+	tt.Key(ui.Cmd, ui.KeyK)
+	if !a.launcher.open || !a.launcher.commands || !a.launcher.keyboard {
+		t.Fatalf("expected keyboard command palette open: %+v", a.launcher)
+	}
+	// Filter dynamically and clear.
+	a.launcher.query = "settings"
+	tt.Frame()
+	a.launcher.query = "api-prod"
+	tt.Frame()
+	a.launcher.query = ""
+	tt.Frame()
+	a.launcher.open = false
+	tt.Frame()
+
+	// Pointer trigger via top bar Commands chip.
+	if err := tt.Click(a.msg(nil).TabCommands()); err != nil {
+		t.Fatalf("click Commands button: %v", err)
+	}
+	if !a.launcher.open || a.launcher.keyboard {
+		t.Fatalf("expected pointer command palette open: %+v", a.launcher)
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	a.launcher.query = "proxy"
+	tt.Frame()
+}

@@ -86,7 +86,7 @@ func (a *app) shortcuts(c *ui.Context) {
 	c.OnShortcut(ui.Cmd, ui.KeyBackslash, func() { a.sidebarHidden = !a.sidebarHidden })
 	c.OnShortcut(ui.Cmd, ui.KeyComma, a.openSettings)
 	c.OnShortcut(ui.Cmd, ui.KeyT, a.quickConnect)
-	c.OnShortcut(ui.Cmd, ui.KeyK, a.commandPalette)
+	c.OnShortcut(ui.Cmd, ui.KeyK, func() { a.commandPaletteFrom(true) })
 	c.OnShortcut(ui.Cmd, ui.KeyN, a.newHost)
 	c.OnShortcut(ui.Cmd, ui.KeyW, func() {
 		if a.active >= 0 {

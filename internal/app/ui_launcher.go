@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/egoist/mygo/ui"
@@ -18,12 +19,14 @@ import (
 type launcher struct {
 	open     bool
 	commands bool
+	keyboard bool
 	query    string
 	err      string
 }
 
-func (a *app) quickConnect()   { a.launcher = launcher{open: true} }
-func (a *app) commandPalette() { a.launcher = launcher{open: true, commands: true} }
+func (a *app) quickConnect()               { a.launcher = launcher{open: true} }
+func (a *app) commandPalette()             { a.launcher = launcher{open: true, commands: true} }
+func (a *app) commandPaletteFrom(kbd bool) { a.launcher = launcher{open: true, commands: true, keyboard: kbd} }
 
 // quickHost resolves a saved label or a destination. Only an exact endpoint
 // match reuses credentials. Multiple profiles require an explicit choice.
@@ -130,8 +133,19 @@ func (a *app) launcherView(c *ui.Context) {
 	mod := a.modKey()
 	caps := a.caps()
 	m := a.msg(c)
+	dur := 240 * time.Millisecond
+	if isCompact(c) {
+		dur = 380 * time.Millisecond
+	} else if d.keyboard {
+		dur = 170 * time.Millisecond
+	}
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c.Key(d.commands)).Width(modalWidth(c, 500)).Gap(12).Children(func() {
+		panel := ui.Column(c.Key(d.commands)).Width(modalWidth(c, 500)).Gap(12)
+		panel.Transition(ui.ElementTransition{
+			Animation: new(motionAnim(dur)),
+			Enter:     &ui.Motion{Y: -14, Scale: 0.96, Opacity: 0.01},
+		})
+		panel.Children(func() {
 			if !d.commands {
 				sheetHeader(c, m.LauncherQuickTitle(), m.LauncherQuickSubtitle())
 				ui.Row(c).Padding(4, 10).Gap(8).Radius(8).Background(t.Surface).Border(1, p.border).AlignItems(ui.Center).Children(func() {
@@ -230,13 +244,26 @@ func (a *app) launcherView(c *ui.Context) {
 						choose(filtered[0])
 					}
 				})
-				pill(c, "ESC", p.elevated, p.tertiary)
+				pill(c, "ESC", p.elevated, p.tertiary).Transition(ui.ElementTransition{
+					Animation: new(motionAnim(dur)),
+					Enter:     &ui.Motion{X: 8, Opacity: 0.01},
+				})
 			})
 
 			ui.Scroll(c).MaxHeight(320).Children(func() {
 				ui.Column(c).Gap(3).Children(func() {
 					for i, command := range filtered {
-						row := ui.ButtonBase(c.Key(i)).Label(command.label).Padding(7, 10).Radius(7).Gap(10).AlignItems(ui.Center).Justify(ui.Start)
+						rowKey := command.kind + "\x00" + command.label + "\x00" + command.sub
+						row := ui.ButtonBase(c.Key(rowKey)).Label(command.label).Padding(7, 10).Radius(7).Gap(10).AlignItems(ui.Center).Justify(ui.Start)
+						stagger := time.Duration(min(i, 6)) * 25 * time.Millisecond
+						row.Transition(ui.ElementTransition{
+							Position:     true,
+							Animation:    new(ui.Animation{Duration: 200 * time.Millisecond, Delay: stagger, Ease: ui.EaseInOut}),
+							ExitDuration: 110 * time.Millisecond,
+							ExitDelay:    -1,
+							Enter:        &ui.Motion{Y: 6, Opacity: 0.01},
+							Exit:         &ui.Motion{Opacity: 0},
+						})
 						switch {
 						case i == 0 && q != "":
 							row.Background(p.accentSoft)
