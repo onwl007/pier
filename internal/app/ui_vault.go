@@ -616,7 +616,13 @@ func (a *app) home(c *ui.Context) {
 			})
 			if showInspector && !compact {
 				ui.Divider(c)
-				ui.Column(c.Key("vaultInspector")).Width(inspectorWidth).Background(t.Background).Children(func() {
+				inspPanel := ui.Column(c.Key("vaultInspector")).Width(inspectorWidth).Background(t.Background)
+				inspPanel.Transition(ui.ElementTransition{
+					Animation: new(motionAnim(280 * time.Millisecond)),
+					Enter:     &ui.Motion{X: 28, Scale: 0.96, Opacity: 0.01},
+					Exit:      &ui.Motion{X: 20, Opacity: 0.01},
+				})
+				inspPanel.Children(func() {
 					a.inspectorView(c)
 				})
 			}
@@ -625,7 +631,12 @@ func (a *app) home(c *ui.Context) {
 			_, wh := c.Size()
 			sheetH := min(float32(520), max(300, wh-96))
 			ui.Modal(c, &a.mobileInspector, func() {
-				ui.Column(c.Key("mobileInspector")).Width(modalWidth(c, 360)).Height(sheetH).Children(func() {
+				sheet := ui.Column(c.Key("mobileInspector")).Width(modalWidth(c, 360)).Height(sheetH).Background(t.Background).Radius(12)
+				sheet.Transition(ui.ElementTransition{
+					Animation: new(motionAnim(480 * time.Millisecond)),
+					Enter:     &ui.Motion{Y: 28, Scale: 0.94, Opacity: 0.01},
+				})
+				sheet.Children(func() {
 					a.inspectorView(c)
 				})
 			})
@@ -1377,8 +1388,21 @@ func (a *app) inspectorView(c *ui.Context) {
 		icCol = col
 	}
 
+	compact := isCompact(c)
+	inspDur := 280 * time.Millisecond
+	bodyDelay := 125 * time.Millisecond
+	if compact {
+		inspDur = 480 * time.Millisecond
+		bodyDelay = 220 * time.Millisecond
+	}
+
 	ui.Column(c.Key("hostInspector")).Fill().Padding(16).Gap(14).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Start).Children(func() {
+		hdr := ui.Row(c.Key("inspHdr-"+h.ID)).Gap(10).AlignItems(ui.Start)
+		hdr.Transition(ui.ElementTransition{
+			Animation: new(motionAnim(inspDur)),
+			Enter:     &ui.Motion{X: -12, Scale: 0.92, Opacity: 0.01},
+		})
+		hdr.Children(func() {
 			ui.Box(c).Size(38, 38).Radius(10).Background(tileBg).Center().Shrink(0).Children(func() {
 				glyph(c, "server.rack", iconServer, 18, icCol)
 			})
@@ -1424,7 +1448,11 @@ func (a *app) inspectorView(c *ui.Context) {
 			})
 		}
 
-		ui.Scroll(c.Key("inspScroll")).Grow(1).Children(func() {
+		bodyFade := ui.Animation{Duration: 150 * time.Millisecond, Delay: bodyDelay, Ease: ui.EaseInOut, NonMotion: true}
+		ui.Scroll(c.Key("inspScroll-"+h.ID)).Grow(1).Transition(ui.ElementTransition{
+			Animation: new(bodyFade),
+			Enter:     &ui.Motion{Opacity: 0.01},
+		}).Children(func() {
 			ui.Column(c).Gap(12).Children(func() {
 				ui.Column(c.Key("inspProps")).Radius(9).Background(t.Surface).Border(1, p.border).Clip().Children(func() {
 					a.propRow(c, m.InspAddress(), effective.Target(), userFrom, true, t.Text)

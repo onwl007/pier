@@ -258,3 +258,49 @@ func TestVaultGridListReflowAndBucketCollapse(t *testing.T) {
 	}
 	tt.Frame()
 }
+
+func TestHostInspectorExpansionAndSwitch(t *testing.T) {
+	a, tt := testAppAt(t, filepath.Join(t.TempDir(), "inspector-anim.db"))
+	ctx := t.Context()
+	h1, err := a.store.SaveHostWithSecret(ctx, store.Host{Label: "alpha", Address: "10.0.3.1"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h2, err := a.store.SaveHostWithSecret(ctx, store.Host{Label: "beta", Address: "10.0.3.2"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.reload()
+	tt.Frame()
+
+	// Desktop: open inspector for alpha, immediately switch to beta mid-transition, then close.
+	if err := tt.Click("alpha"); err != nil {
+		t.Fatalf("select alpha: %v", err)
+	}
+	if a.selected != h1.ID {
+		t.Fatalf("expected alpha selected, got %q", a.selected)
+	}
+	if err := tt.Click("beta"); err != nil {
+		t.Fatalf("switch to beta mid-transition: %v", err)
+	}
+	if a.selected != h2.ID {
+		t.Fatalf("expected beta selected, got %q", a.selected)
+	}
+	if err := tt.Click(a.msg(nil).InspClose()); err != nil {
+		t.Fatalf("close inspector: %v", err)
+	}
+	if a.selected != "" {
+		t.Fatalf("expected inspector closed, got selected=%q", a.selected)
+	}
+
+	// Compact/mobile: tap host opens sheet modal, ReduceMotion stays functional.
+	tt.SetSize(480, 760)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	if err := tt.Click("alpha"); err != nil {
+		t.Fatalf("tap alpha on compact: %v", err)
+	}
+	if !a.mobileInspector || a.selected != h1.ID {
+		t.Fatalf("expected mobile inspector open for alpha: open=%v sel=%q", a.mobileInspector, a.selected)
+	}
+}
