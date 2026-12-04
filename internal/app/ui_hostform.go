@@ -462,7 +462,7 @@ func (a *app) hostFormView(c *ui.Context) {
 		title = m.HostFormEditTitle()
 	}
 	ui.Modal(c, &f.open, func() {
-		ui.Column(c).Width(modalWidth(c, 490)).Gap(12).Children(func() {
+		ui.Column(c.Key("hostFormModal")).Width(modalWidth(c, 490)).Gap(12).Transition(modalSheetTransition(c)).Children(func() {
 			sheetHeader(c, title, m.HostFormSubtitle())
 			ui.Scroll(c).MaxHeight(475).Children(func() {
 				ui.Column(c).Gap(10).Children(func() {
@@ -510,25 +510,25 @@ func (a *app) hostFormView(c *ui.Context) {
 									}
 								})
 								if f.auth == formPassword {
-									ui.Field(c, m.HostFormPassword(), func() {
+									ui.Field(c.Key("authField-pwd"), m.HostFormPassword(), func() {
 										ui.TextInput(c.Key("password"), &f.secret).Password()
-									}).Description(m.HostFormKeychainDesc(a.keychainName(m)))
+									}).Description(m.HostFormKeychainDesc(a.keychainName(m))).Transition(formSectionTransition(c))
 								} else if f.auth == formGroup {
-									ui.Field(c, m.HostFormPassphrase(), func() {
+									ui.Field(c.Key("authField-grp"), m.HostFormPassphrase(), func() {
 										ui.TextInput(c.Key("groupsecret"), &f.secret).Password().Placeholder(m.HostFormGroupSecretPlaceholder())
-									})
+									}).Transition(formSectionTransition(c))
 								} else if f.auth == formKey {
-									ui.Field(c, m.HostFormKeyFile(), func() {
+									ui.Field(c.Key("authField-key"), m.HostFormKeyFile(), func() {
 										ui.Row(c).Gap(6).Children(func() {
 											ui.TextInput(c.Key("keypath"), &f.keyPath).Placeholder("~/.ssh/id_ed25519").Grow(1)
 											if ui.Button(c.Key("choose"), m.CommonChooseEllipsis()).Clicked() {
 												a.chooseKey()
 											}
 										})
-									})
-									ui.Field(c, m.HostFormPassphrase(), func() {
+									}).Transition(formSectionTransition(c))
+									ui.Field(c.Key("authField-pass"), m.HostFormPassphrase(), func() {
 										ui.TextInput(c.Key("passphrase"), &f.secret).Password().Placeholder(m.HostFormPassphrasePlaceholder())
-									}).Description(m.HostFormKeychainDesc(a.keychainName(m)))
+									}).Description(m.HostFormKeychainDesc(a.keychainName(m))).Transition(formSectionTransition(c))
 								}
 							}
 						})

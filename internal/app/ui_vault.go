@@ -122,7 +122,79 @@ func (a *app) resolveGroupDefaults(groupID string) groupDefaults {
 	return d
 }
 
+func (a *app) sidebarHandleFor(sec string) *ui.Handle {
+	if a.sidebarNavHandles == nil {
+		a.sidebarNavHandles = make(map[string]*ui.Handle)
+	}
+	h, ok := a.sidebarNavHandles[sec]
+	if !ok {
+		h = new(ui.Handle)
+		a.sidebarNavHandles[sec] = h
+	}
+	return h
+}
+
+func (a *app) isGroupVisibleInSidebar(id string) bool {
+	if _, ok := a.groups[id]; !ok {
+		return false
+	}
+	lineage := a.groupLineage(id)
+	for _, anc := range lineage[:len(lineage)-1] {
+		if !a.expandedGroups[anc.ID] {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *app) sidebarSectionOrder(sec string) int {
+	switch sec {
+	case "":
+		return 0
+	case "recent":
+		return 1
+	case "keychain":
+		return 2
+	case "snippets":
+		return 3
+	case "forwards":
+		return 4
+	case "proxies":
+		return 5
+	}
+	idx := 6
+	found := -1
+	var walk func(parentID string)
+	walk = func(parentID string) {
+		for _, g := range a.childGroups(parentID) {
+			if found >= 0 {
+				return
+			}
+			if g.ID == sec {
+				found = idx
+				return
+			}
+			idx++
+			if a.expandedGroups[g.ID] {
+				walk(g.ID)
+			}
+		}
+	}
+	walk("")
+	return found
+}
+
 func (a *app) selectVaultSection(sec string) {
+	prevOrder := a.sidebarSectionOrder(a.vaultSection)
+	nextOrder := a.sidebarSectionOrder(sec)
+	switch {
+	case prevOrder >= 0 && nextOrder >= 0 && nextOrder > prevOrder:
+		a.sidebarAnimDir = 1
+	case prevOrder >= 0 && nextOrder >= 0 && nextOrder < prevOrder:
+		a.sidebarAnimDir = -1
+	default:
+		a.sidebarAnimDir = 0
+	}
 	a.active = -1
 	a.sidebarHidden = false
 	a.mobileDrawer = false
@@ -225,19 +297,80 @@ func (a *app) sidebar(c *ui.Context) {
 		}
 
 		ui.Scroll(c.Key("sourceList")).Grow(1).Padding(0, 8, 8, 8).Children(func() {
-			ui.Column(c).Gap(18).Children(func() {
+			compact := isCompact(c)
+			dur := 260 * time.Millisecond
+			if compact {
+				dur = 400 * time.Millisecond
+			}
+			listEl := ui.Column(c.Key("sourceListInner")).Bind(&a.sidebarListHandle).Gap(18)
+			listRect := a.sidebarListHandle.Bounds(c)
+
+			activeVisible := a.active == -1
+			if activeVisible {
+				switch a.vaultSection {
+				case "", "recent", "keychain", "snippets", "forwards", "proxies":
+				default:
+					activeVisible = a.isGroupVisibleInSidebar(a.vaultSection)
+				}
+			}
+			var targetRect ui.Rect
+			if activeVisible {
+				targetRect = a.sidebarHandleFor(a.vaultSection).Bounds(c)
+			}
+			pillReady := activeVisible && listRect.W > 0 && targetRect.H > 0
+			resized := a.lastSidebarW > 0 && (listRect.W != a.lastSidebarW || compact != a.lastSidebarCompact)
+			if listRect.W > 0 {
+				a.lastSidebarW = listRect.W
+				a.lastSidebarCompact = compact
+			}
+
+			listEl.Children(func() {
+				if pillReady {
+					targetTop := targetRect.Y - listRect.Y
+					targetBottom := targetRect.Y + targetRect.H - listRect.Y
+					targetLeft := targetRect.X - listRect.X
+					targetW := targetRect.W
+
+					var curTop, curBottom float32
+					if resized {
+						curTop = listEl.Jump("sidePillTop", targetTop)
+						curBottom = listEl.Jump("sidePillBottom", targetBottom)
+					} else {
+						topAnim, bottomAnim := capsuleEdgeAnims(dur, a.sidebarAnimDir)
+						curTop = listEl.AnimateTo("sidePillTop", targetTop, topAnim)
+						curBottom = listEl.AnimateTo("sidePillBottom", targetBottom, bottomAnim)
+					}
+					curH := max(float32(0), curBottom-curTop)
+					stretch := float32(0)
+					if curH > targetRect.H && targetRect.H > 0 {
+						stretch = min(1, (curH-targetRect.H)/max(targetRect.H*0.8, 24))
+					}
+					scaleX := float32(1) - 0.12*stretch
+
+					ui.Box(c.Key("sidebarActivePill")).
+						Absolute().
+						Left(targetLeft).
+						Top(curTop).
+						Size(targetW, curH).
+						Radius(6).
+						Background(p.accentSoft).
+						Scale(scaleX, 1).
+						ZIndex(-1).
+						HitTest(func(x, y float32, r ui.Rect) bool { return false })
+				}
+
 				ui.Column(c.Key("secVault")).Gap(2).Children(func() {
-					a.sidebarNavRow(c, "navHosts", m.SidebarHosts(), m.SidebarHosts(), "server.rack", iconServer,
-						a.active == -1 && a.vaultSection == "", fmt.Sprintf("%d", len(a.hosts)), ui.Transparent,
+					a.sidebarNavRow(c, "", "navHosts", m.SidebarHosts(), m.SidebarHosts(), "server.rack", iconServer,
+						a.active == -1 && a.vaultSection == "", pillReady, fmt.Sprintf("%d", len(a.hosts)), ui.Transparent,
 						func() { a.selectVaultSection("") })
-					a.sidebarNavRow(c, "navRecent", m.SidebarRecent(), m.SidebarRecent(), "clock", iconClock,
-						a.active == -1 && a.vaultSection == "recent", fmt.Sprintf("%d", a.recentHostCount()), ui.Transparent,
+					a.sidebarNavRow(c, "recent", "navRecent", m.SidebarRecent(), m.SidebarRecent(), "clock", iconClock,
+						a.active == -1 && a.vaultSection == "recent", pillReady, fmt.Sprintf("%d", a.recentHostCount()), ui.Transparent,
 						func() { a.selectVaultSection("recent") })
-					a.sidebarNavRow(c, "navKeychain", m.SidebarKeysAndIdentities(), m.SidebarKeychain(), "key", iconKey,
-						a.active == -1 && a.vaultSection == "keychain", fmt.Sprintf("%d", len(a.credentials)), ui.Transparent,
+					a.sidebarNavRow(c, "keychain", "navKeychain", m.SidebarKeysAndIdentities(), m.SidebarKeychain(), "key", iconKey,
+						a.active == -1 && a.vaultSection == "keychain", pillReady, fmt.Sprintf("%d", len(a.credentials)), ui.Transparent,
 						func() { a.selectVaultSection("keychain") })
-					a.sidebarNavRow(c, "navSnippets", m.SidebarSnippets(), m.SidebarSnippets(), "chevron.left.forwardslash.chevron.right", iconCode,
-						a.active == -1 && a.vaultSection == "snippets", fmt.Sprintf("%d", len(a.savedSnippets)), ui.Transparent,
+					a.sidebarNavRow(c, "snippets", "navSnippets", m.SidebarSnippets(), m.SidebarSnippets(), "chevron.left.forwardslash.chevron.right", iconCode,
+						a.active == -1 && a.vaultSection == "snippets", pillReady, fmt.Sprintf("%d", len(a.savedSnippets)), ui.Transparent,
 						func() { a.selectVaultSection("snippets") })
 					activeFwd := a.activeForwardCount()
 					fwdBadge := fmt.Sprintf("%d", len(a.savedForwards))
@@ -246,11 +379,11 @@ func (a *app) sidebar(c *ui.Context) {
 						fwdBadge = fmt.Sprintf("%d", activeFwd)
 						fwdBg = t.Success.Alpha(0.18)
 					}
-					a.sidebarNavRow(c, "navForwards", "Vault port forwards", m.SidebarPortForwards(), "arrow.up.right", iconForward,
-						a.active == -1 && a.vaultSection == "forwards", fwdBadge, fwdBg,
+					a.sidebarNavRow(c, "forwards", "navForwards", "Vault port forwards", m.SidebarPortForwards(), "arrow.up.right", iconForward,
+						a.active == -1 && a.vaultSection == "forwards", pillReady, fwdBadge, fwdBg,
 						func() { a.selectVaultSection("forwards") })
-					a.sidebarNavRow(c, "navProxies", m.SidebarProxies(), m.SidebarProxies(), "network", iconLink,
-						a.active == -1 && a.vaultSection == "proxies", fmt.Sprintf("%d", len(a.proxies)), ui.Transparent,
+					a.sidebarNavRow(c, "proxies", "navProxies", m.SidebarProxies(), m.SidebarProxies(), "network", iconLink,
+						a.active == -1 && a.vaultSection == "proxies", pillReady, fmt.Sprintf("%d", len(a.proxies)), ui.Transparent,
 						func() { a.selectVaultSection("proxies") })
 				})
 
@@ -273,7 +406,7 @@ func (a *app) sidebar(c *ui.Context) {
 					if len(a.childGroups("")) == 0 {
 						ui.Text(c, m.SidebarNoGroups()).FontSize(11.5).TextColor(p.tertiary).Padding(2, 8)
 					} else {
-						a.sidebarGroupTree(c, "", 0)
+						a.sidebarGroupTree(c, "", 0, pillReady, dur)
 					}
 				})
 			})
@@ -308,14 +441,14 @@ func (a *app) sidebar(c *ui.Context) {
 	})
 }
 
-func (a *app) sidebarNavRow(c *ui.Context, key, label, text, sfName string, fallback *ui.SVG, active bool, badge string, badgeBg ui.Color, onClick func()) {
+func (a *app) sidebarNavRow(c *ui.Context, sec, key, label, text, sfName string, fallback *ui.SVG, active, pillReady bool, badge string, badgeBg ui.Color, onClick func()) {
 	t := c.Theme()
 	p := palette(t)
-	row := ui.ButtonBase(c.Key(key)).Label(label).Height(30).Padding(0, 8).Gap(8).Radius(6).AlignItems(ui.Center).Justify(ui.Start)
+	row := ui.ButtonBase(c.Key(key)).Bind(a.sidebarHandleFor(sec)).Label(label).Height(30).Padding(0, 8).Gap(8).Radius(6).AlignItems(ui.Center).Justify(ui.Start)
 	switch {
-	case active:
+	case active && !pillReady:
 		row.Background(p.accentSoft)
-	case row.Hovered():
+	case !active && row.Hovered():
 		row.Background(p.hover)
 	}
 	fg := t.Text
@@ -326,9 +459,11 @@ func (a *app) sidebarNavRow(c *ui.Context, key, label, text, sfName string, fall
 		icColor = t.Accent
 		weight = 500
 	}
+	animFg := row.AnimateColor("navFg", fg, fadeNonMotionAnim)
+	animIc := row.AnimateColor("navIc", icColor, fadeNonMotionAnim)
 	row.Children(func() {
-		glyph(c, sfName, fallback, 14, icColor)
-		ui.Text(c, text).FontSize(13).FontWeight(weight).TextColor(fg).Grow(1).SingleLine()
+		glyph(c, sfName, fallback, 14, animIc)
+		ui.Text(c, text).FontSize(13).FontWeight(weight).TextColor(animFg).Grow(1).SingleLine()
 		if badge != "" && badge != "0" {
 			if badgeBg != ui.Transparent {
 				pill(c, badge, badgeBg, t.Success)
@@ -340,7 +475,7 @@ func (a *app) sidebarNavRow(c *ui.Context, key, label, text, sfName string, fall
 	row.OnClick(onClick)
 }
 
-func (a *app) sidebarGroupTree(c *ui.Context, parentID string, depth int) {
+func (a *app) sidebarGroupTree(c *ui.Context, parentID string, depth int, pillReady bool, dur time.Duration) {
 	t := c.Theme()
 	p := palette(t)
 	m := a.msg(c)
@@ -350,11 +485,18 @@ func (a *app) sidebarGroupTree(c *ui.Context, parentID string, depth int) {
 		active := a.active == -1 && a.vaultSection == g.ID
 		leftPad := float32(6 + min(depth, 4)*14)
 
-		row := ui.Row(c.Key("grpRow-"+g.ID)).Height(29).Padding(0, 8, 0, leftPad).Gap(4).Radius(6).AlignItems(ui.Center)
+		row := ui.Row(c.Key("grpRow-"+g.ID)).Bind(a.sidebarHandleFor(g.ID)).Height(29).Padding(0, 8, 0, leftPad).Gap(4).Radius(6).AlignItems(ui.Center)
+		if depth > 0 {
+			row.Transition(ui.ElementTransition{
+				Position:  true,
+				Animation: new(motionAnim(dur)),
+				Enter:     &ui.Motion{Y: -6, Opacity: 0.01},
+			})
+		}
 		switch {
-		case active:
+		case active && !pillReady:
 			row.Background(p.accentSoft)
-		case row.Hovered():
+		case !active && row.Hovered():
 			row.Background(p.hover)
 		}
 		row.ContextMenu(func(menu *ui.Menu) {
@@ -404,9 +546,11 @@ func (a *app) sidebarGroupTree(c *ui.Context, parentID string, depth int) {
 				ic = t.Accent
 				weight = 500
 			}
+			animFg := hit.AnimateColor("grpFg", fg, fadeNonMotionAnim)
+			animIc := hit.AnimateColor("grpIc", ic, fadeNonMotionAnim)
 			hit.Children(func() {
-				glyph(c, "folder", iconFolder, 13, ic)
-				ui.Text(c, g.Name).FontSize(12.5).FontWeight(weight).TextColor(fg).Grow(1).SingleLine()
+				glyph(c, "folder", iconFolder, 13, animIc)
+				ui.Text(c, g.Name).FontSize(12.5).FontWeight(weight).TextColor(animFg).Grow(1).SingleLine()
 				if n := a.countHostsInGroup(g.ID); n > 0 {
 					ui.Text(c, fmt.Sprintf("%d", n)).FontSize(11).TextColor(p.tertiary).SingleLine()
 				}
@@ -415,7 +559,7 @@ func (a *app) sidebarGroupTree(c *ui.Context, parentID string, depth int) {
 		})
 
 		if len(kids) > 0 && expanded {
-			a.sidebarGroupTree(c, g.ID, depth+1)
+			a.sidebarGroupTree(c, g.ID, depth+1, pillReady, dur)
 		}
 	}
 }
@@ -425,56 +569,78 @@ func (a *app) home(c *ui.Context) {
 	t := c.Theme()
 	p := palette(t)
 
-	switch a.vaultSection {
-	case "keychain":
-		a.vaultKeychainView(c)
-		return
-	case "snippets":
-		a.vaultSnippetsView(c)
-		return
-	case "forwards":
-		a.vaultForwardsView(c)
-		return
-	case "proxies":
-		a.vaultProxiesView(c)
-		return
-	}
-
-	compact := isCompact(c)
-	showInspector := false
-	if a.inspectGroup != "" {
-		_, showInspector = a.groups[a.inspectGroup]
-	}
-	if !showInspector && a.selected != "" {
-		_, showInspector = a.hostByID(a.selected)
-	}
-
-	ui.Row(c.Key("vaultShell")).Grow(1).AlignItems(ui.Stretch).Children(func() {
-		ui.Column(c.Key("vaultCanvas")).Grow(1).Basis(0).Background(p.canvas).Children(func() {
-			a.vaultHeader(c)
-			a.vaultHostsBody(c, showInspector && !compact)
+	sectionPane := ui.Column(c.Key("vaultSection-" + a.vaultSection)).Grow(1).Basis(0)
+	if a.sidebarAnimDir != 0 {
+		sectionPane.Transition(ui.ElementTransition{
+			Animation: new(fadeNonMotionAnim),
+			Enter:     &ui.Motion{Opacity: 0.01},
 		})
-		if showInspector && !compact {
-			ui.Divider(c)
-			ui.Column(c.Key("vaultInspector")).Width(inspectorWidth).Background(t.Background).Children(func() {
-				a.inspectorView(c)
+	}
+	sectionPane.Children(func() {
+		switch a.vaultSection {
+		case "keychain":
+			a.vaultKeychainView(c)
+			return
+		case "snippets":
+			a.vaultSnippetsView(c)
+			return
+		case "forwards":
+			a.vaultForwardsView(c)
+			return
+		case "proxies":
+			a.vaultProxiesView(c)
+			return
+		}
+
+		compact := isCompact(c)
+		showInspector := false
+		if a.inspectGroup != "" {
+			_, showInspector = a.groups[a.inspectGroup]
+		}
+		if !showInspector && a.selected != "" {
+			_, showInspector = a.hostByID(a.selected)
+		}
+
+		ui.Row(c.Key("vaultShell")).Grow(1).AlignItems(ui.Stretch).Children(func() {
+			ui.Column(c.Key("vaultCanvas")).Grow(1).Basis(0).Background(p.canvas).Children(func() {
+				a.vaultHeader(c)
+				a.vaultHostsBody(c, showInspector && !compact)
 			})
+			if showInspector && !compact {
+				ui.Divider(c)
+				inspPanel := ui.Column(c.Key("vaultInspector")).Width(inspectorWidth).Background(t.Background)
+				inspPanel.Transition(ui.ElementTransition{
+					Animation: new(motionAnim(280 * time.Millisecond)),
+					Enter:     &ui.Motion{X: 28, Scale: 0.96, Opacity: 0.01},
+					Exit:      &ui.Motion{X: 20, Opacity: 0.01},
+				})
+				inspPanel.Children(func() {
+					a.inspectorView(c)
+				})
+			}
+		})
+		if compact && showInspector && a.mobileInspector {
+			_, wh := c.Size()
+			sheetH := min(float32(520), max(300, wh-96))
+			ui.Modal(c, &a.mobileInspector, func() {
+				sheet := ui.Column(c.Key("mobileInspector")).Width(modalWidth(c, 360)).Height(sheetH).Background(t.Background).Radius(12)
+				sheet.Transition(ui.ElementTransition{
+					Animation: new(motionAnim(480 * time.Millisecond)),
+					Enter:     &ui.Motion{Y: 28, Scale: 0.94, Opacity: 0.01},
+				})
+				sheet.Children(func() {
+					a.inspectorView(c)
+				})
+			})
+			if !a.mobileInspector {
+				a.selected = ""
+				a.inspectGroup = ""
+			}
 		}
 	})
-	if compact && showInspector && a.mobileInspector {
-		_, wh := c.Size()
-		sheetH := min(float32(520), max(300, wh-96))
-		ui.Modal(c, &a.mobileInspector, func() {
-			ui.Column(c.Key("mobileInspector")).Width(modalWidth(c, 360)).Height(sheetH).Children(func() {
-				a.inspectorView(c)
-			})
-		})
-		if !a.mobileInspector {
-			a.selected = ""
-			a.inspectGroup = ""
-		}
-	}
 }
+
+type groupNavTitleMatch struct{ id string }
 
 func (a *app) vaultHeader(c *ui.Context) {
 	t := c.Theme()
@@ -482,6 +648,10 @@ func (a *app) vaultHeader(c *ui.Context) {
 	m := a.msg(c)
 	g, inGroup := a.groups[a.vaultSection]
 	visibleCount := len(a.vaultVisibleHosts())
+	navDur := 280 * time.Millisecond
+	if isCompact(c) {
+		navDur = 450 * time.Millisecond
+	}
 
 	hPad := float32(20)
 	if isCompact(c) {
@@ -496,66 +666,131 @@ func (a *app) vaultHeader(c *ui.Context) {
 					rootBtn.Background(p.hover)
 				}
 				rootBtn.Children(func() {
-					ui.Text(c, m.VaultAllHosts()).FontSize(15).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c.Key("bcTitle-root"), m.VaultAllHosts()).FontSize(15).FontWeight(500).TextColor(t.TextMuted).SingleLine().Transition(ui.ElementTransition{
+						Match:        groupNavTitleMatch{id: ""},
+						ScaleContent: true,
+						Animation:    new(motionAnim(navDur)),
+					})
 				})
 				rootBtn.OnClick(func() { a.selectVaultSection("") })
 
 				for i, node := range lineage {
-					ui.Text(c, "›").FontSize(14).TextColor(p.tertiary).SingleLine()
+					ui.Text(c.Key("bcSep-"+node.ID), "›").FontSize(14).TextColor(p.tertiary).SingleLine()
+					titleTrans := ui.ElementTransition{
+						Match:        groupNavTitleMatch{id: node.ID},
+						ScaleContent: true,
+						Animation:    new(motionAnim(navDur)),
+					}
 					if i == len(lineage)-1 {
-						ui.Text(c, node.Name).FontSize(15.5).FontWeight(600).SingleLine().Shrink(1)
+						ui.Text(c.Key("bcLeaf-"+node.ID), node.Name).FontSize(15.5).FontWeight(600).SingleLine().Shrink(1).Transition(titleTrans)
 					} else {
 						crumb := ui.ButtonBase(c.Key("bc-"+node.ID)).Label(node.Name).Padding(2, 4).Radius(4).Justify(ui.Start)
 						if crumb.Hovered() {
 							crumb.Background(p.hover)
 						}
 						crumb.Children(func() {
-							ui.Text(c, node.Name).FontSize(15).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+							ui.Text(c.Key("bcCrumb-"+node.ID), node.Name).FontSize(15).FontWeight(500).TextColor(t.TextMuted).SingleLine().Transition(titleTrans)
 						})
 						crumb.OnClick(func() { a.selectVaultSection(node.ID) })
 					}
 				}
 			} else if a.vaultSection == "recent" {
-				ui.Text(c, m.SidebarRecent()).FontSize(16).FontWeight(600).SingleLine()
+				ui.Text(c.Key("bcTitle-recent"), m.SidebarRecent()).FontSize(16).FontWeight(600).SingleLine()
 			} else {
-				ui.Text(c, m.VaultAllHosts()).FontSize(16).FontWeight(600).SingleLine()
+				ui.Text(c.Key("bcTitle-root"), m.VaultAllHosts()).FontSize(16).FontWeight(600).SingleLine().Transition(ui.ElementTransition{
+					Match:        groupNavTitleMatch{id: ""},
+					ScaleContent: true,
+					Animation:    new(motionAnim(navDur)),
+				})
 			}
 			if visibleCount > 0 {
-				pill(c, fmt.Sprintf("%d", visibleCount), t.Surface, t.TextMuted)
+				ui.Row(c.Key("vaultCountPill")).Padding(2, 6).Radius(5).Background(t.Surface).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Text(c.Key("vaultCountNum"), fmt.Sprintf("%d", visibleCount)).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine().ContentTransition(ui.ContentTransition{Numeric: true})
+				})
 			}
 		})
 
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-			ui.Row(c.Key("viewMode")).Padding(2).Gap(2).Radius(7).Background(t.Surface).Border(1, p.border).Children(func() {
-				gridBtn := ui.ButtonBase(c.Key("modeGrid")).Label(m.VaultGridView()).Tooltip(m.VaultGridTip()).Size(26, 22).Center().Radius(5)
-				if !a.vaultListMode {
+			vmDur := 240 * time.Millisecond
+			if isCompact(c) {
+				vmDur = 380 * time.Millisecond
+			}
+			vmRow := ui.Row(c.Key("viewMode")).Bind(&a.viewModeHandle).Padding(2).Gap(2).Radius(7).Background(t.Surface).Border(1, p.border)
+			vmRect := a.viewModeHandle.Bounds(c)
+			activeVMHandle := &a.viewGridHandle
+			if a.vaultListMode {
+				activeVMHandle = &a.viewListHandle
+			}
+			vmTarget := activeVMHandle.Bounds(c)
+			vmPillReady := vmRect.W > 0 && vmTarget.W > 0
+			vmRow.Children(func() {
+				if vmPillReady {
+					tLeft := vmTarget.X - vmRect.X
+					tRight := vmTarget.X + vmTarget.W - vmRect.X
+					tTop := vmTarget.Y - vmRect.Y
+					tH := vmTarget.H
+					lAnim, rAnim := capsuleEdgeAnims(vmDur, a.viewModeAnimDir)
+					curL := vmRow.AnimateTo("vmPillL", tLeft, lAnim)
+					curR := vmRow.AnimateTo("vmPillR", tRight, rAnim)
+					curW := max(float32(0), curR-curL)
+					stretch := float32(0)
+					if curW > vmTarget.W && vmTarget.W > 0 {
+						stretch = min(1, (curW-vmTarget.W)/max(vmTarget.W*0.6, 12))
+					}
+					scaleY := float32(1) - 0.15*stretch
+					ui.Box(c.Key("viewModePill")).
+						Absolute().
+						Left(curL).
+						Top(tTop).
+						Size(curW, tH).
+						Radius(5).
+						Background(p.elevated).
+						Scale(1, scaleY).
+						ZIndex(-1).
+						HitTest(func(x, y float32, r ui.Rect) bool { return false })
+				}
+
+				gridBtn := ui.ButtonBase(c.Key("modeGrid")).Bind(&a.viewGridHandle).Label(m.VaultGridView()).Tooltip(m.VaultGridTip()).Size(26, 22).Center().Radius(5)
+				if !a.vaultListMode && !vmPillReady {
 					gridBtn.Background(p.elevated)
-				} else if gridBtn.Hovered() {
+				} else if a.vaultListMode && gridBtn.Hovered() {
 					gridBtn.Background(p.hover)
 				}
+				gridIc := t.TextMuted
+				if !a.vaultListMode {
+					gridIc = t.Text
+				}
+				gridAnimIc := gridBtn.AnimateColor("vmGridIc", gridIc, fadeNonMotionAnim)
 				gridBtn.Children(func() {
-					ic := t.TextMuted
-					if !a.vaultListMode {
-						ic = t.Text
-					}
-					glyph(c, "square.grid.2x2", iconGrid, 12, ic)
+					glyph(c, "square.grid.2x2", iconGrid, 12, gridAnimIc)
 				})
-				gridBtn.OnClick(func() { a.vaultListMode = false })
+				gridBtn.OnClick(func() {
+					if a.vaultListMode {
+						a.viewModeAnimDir = -1
+						a.vaultListMode = false
+					}
+				})
 
-				listBtn := ui.ButtonBase(c.Key("modeList")).Label(m.VaultListView()).Tooltip(m.VaultListTip()).Size(26, 22).Center().Radius(5)
-				if a.vaultListMode {
+				listBtn := ui.ButtonBase(c.Key("modeList")).Bind(&a.viewListHandle).Label(m.VaultListView()).Tooltip(m.VaultListTip()).Size(26, 22).Center().Radius(5)
+				if a.vaultListMode && !vmPillReady {
 					listBtn.Background(p.elevated)
-				} else if listBtn.Hovered() {
+				} else if !a.vaultListMode && listBtn.Hovered() {
 					listBtn.Background(p.hover)
 				}
+				listIc := t.TextMuted
+				if a.vaultListMode {
+					listIc = t.Text
+				}
+				listAnimIc := listBtn.AnimateColor("vmListIc", listIc, fadeNonMotionAnim)
 				listBtn.Children(func() {
-					ic := t.TextMuted
-					if a.vaultListMode {
-						ic = t.Text
-					}
-					glyph(c, "list.bullet", iconList, 12, ic)
+					glyph(c, "list.bullet", iconList, 12, listAnimIc)
 				})
-				listBtn.OnClick(func() { a.vaultListMode = true })
+				listBtn.OnClick(func() {
+					if !a.vaultListMode {
+						a.viewModeAnimDir = 1
+						a.vaultListMode = true
+					}
+				})
 			})
 
 			if a.caps().SSHConfigImport {
@@ -624,6 +859,16 @@ func (a *app) vaultHostsBody(c *ui.Context, showInspector bool) {
 	q := strings.TrimSpace(a.query)
 	g, inGroup := a.groups[a.vaultSection]
 	cols := a.gridColumns(c, showInspector)
+	vw, _ := c.Size()
+	vaultResized := a.lastVaultW > 0 && (vw != a.lastVaultW || cols != a.lastVaultCols)
+	if vw > 0 {
+		a.lastVaultW = vw
+		a.lastVaultCols = cols
+	}
+	reflowDur := 260 * time.Millisecond
+	if isCompact(c) {
+		reflowDur = 380 * time.Millisecond
+	}
 
 	if len(a.hosts) == 0 && len(a.groups) == 0 && a.loadErr == "" {
 		ui.Column(c.Key("vaultEmpty")).Grow(1).Center().Gap(12).Padding(32).Children(func() {
@@ -647,7 +892,7 @@ func (a *app) vaultHostsBody(c *ui.Context, showInspector bool) {
 			if inGroup && q == "" {
 				a.groupDefaultsBar(c, g)
 				if subs := a.childGroups(g.ID); len(subs) > 0 {
-					ui.Row(c.Key("subChips")).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+					ui.Row(c.Key("subChips")).Gap(6).Wrap().AlignItems(ui.Center).ZIndex(1).Children(func() {
 						sectionCaption(c, m.VaultSubgroupsUpper())
 						for _, sub := range subs {
 							a.subgroupChip(c, sub)
@@ -690,7 +935,7 @@ func (a *app) vaultHostsBody(c *ui.Context, showInspector bool) {
 
 			allSameGroup := inGroup && !slices.ContainsFunc(visible, func(h store.Host) bool { return h.GroupID != g.ID })
 			if len(a.groups) == 0 || a.vaultSection == "recent" || allSameGroup {
-				a.hostCollection(c, visible, cols)
+				a.hostCollection(c, visible, cols, vaultResized, reflowDur)
 				return
 			}
 
@@ -752,7 +997,16 @@ func (a *app) vaultHostsBody(c *ui.Context, showInspector bool) {
 						}
 					})
 					if !collapsed {
-						a.hostCollection(c, bk.items, cols)
+						bucketBody := ui.Column(c.Key("bucketBody-" + bk.groupID))
+						if !vaultResized {
+							bucketBody.Transition(ui.ElementTransition{
+								Animation: new(motionAnim(reflowDur)),
+								Enter:     &ui.Motion{Y: -8, Opacity: 0.01},
+							})
+						}
+						bucketBody.Children(func() {
+							a.hostCollection(c, bk.items, cols, vaultResized, reflowDur)
+						})
 					}
 				})
 			}
@@ -834,9 +1088,17 @@ func (a *app) subgroupChip(c *ui.Context, g store.Group) {
 			a.grouping = groupDialog{open: true, deleting: true, draft: g}
 		}
 	})
+	navDur := 280 * time.Millisecond
+	if isCompact(c) {
+		navDur = 450 * time.Millisecond
+	}
 	chip.Children(func() {
 		glyph(c, "folder", iconFolder, 13, t.Accent)
-		ui.Text(c, g.Name).FontSize(12).FontWeight(500).SingleLine()
+		ui.Text(c.Key("subChipTitle-"+g.ID), g.Name).FontSize(12).FontWeight(500).SingleLine().Transition(ui.ElementTransition{
+			Match:        groupNavTitleMatch{id: g.ID},
+			ScaleContent: true,
+			Animation:    new(motionAnim(navDur)),
+		}).HitTest(func(x, y float32, r ui.Rect) bool { return false })
 		ui.Text(c, fmt.Sprintf("%d", a.countHostsInGroup(g.ID))).FontSize(11).TextColor(p.tertiary).SingleLine()
 	})
 	chip.OnClick(func() { a.selectVaultSection(g.ID) })
@@ -880,7 +1142,9 @@ func (a *app) recentChip(c *ui.Context, h store.Host) {
 	chip.OnClick(func() { a.connect(h) })
 }
 
-func (a *app) hostCollection(c *ui.Context, hosts []store.Host, cols int) {
+type hostItemMatch struct{ id string }
+
+func (a *app) hostCollection(c *ui.Context, hosts []store.Host, cols int, resized bool, dur time.Duration) {
 	t := c.Theme()
 	p := palette(t)
 	if a.vaultListMode {
@@ -889,14 +1153,14 @@ func (a *app) hostCollection(c *ui.Context, hosts []store.Host, cols int) {
 				if i > 0 {
 					ui.Divider(c)
 				}
-				a.hostListRow(c, h)
+				a.hostListRow(c, h, resized, dur)
 			}
 		})
 		return
 	}
 	ui.Grid(c.Key("hostGrid")).Columns(cols).Gap(12).Children(func() {
 		for _, h := range hosts {
-			a.hostCard(c, h)
+			a.hostCard(c, h, resized, dur)
 		}
 	})
 }
@@ -980,12 +1244,21 @@ func (a *app) shortJumpLabel(h store.Host) string {
 	return fmt.Sprintf("↗ %s → %s", chain[0].Title(), chain[len(chain)-1].Title())
 }
 
-func (a *app) hostCard(c *ui.Context, h store.Host) {
+func (a *app) hostCard(c *ui.Context, h store.Host, resized bool, dur time.Duration) {
 	t := c.Theme()
 	p := palette(t)
 	effective := a.effectiveHost(h)
 
 	card := ui.ButtonBase(c.Key(h.ID)).Label(h.Title()).Padding(13, 14).Radius(10).Gap(12).AlignItems(ui.Center).Justify(ui.Start).Background(p.elevated)
+	if !resized {
+		card.Transition(ui.ElementTransition{
+			Position:  true,
+			Size:      true,
+			Match:     hostItemMatch{id: h.ID},
+			Animation: new(ui.Animation{Duration: dur, Ease: ui.EaseInOut}),
+			Enter:     &ui.Motion{Scale: 0.96, Opacity: 0.01},
+		})
+	}
 	sel, over := a.attachHostBehavior(c, card, h)
 	switch {
 	case over:
@@ -1037,12 +1310,21 @@ func (a *app) hostCard(c *ui.Context, h store.Host) {
 	})
 }
 
-func (a *app) hostListRow(c *ui.Context, h store.Host) {
+func (a *app) hostListRow(c *ui.Context, h store.Host, resized bool, dur time.Duration) {
 	t := c.Theme()
 	p := palette(t)
 	effective := a.effectiveHost(h)
 
 	row := ui.ButtonBase(c.Key(h.ID)).Label(h.Title()).Height(40).Padding(0, 14).Gap(10).AlignItems(ui.Center).Justify(ui.Start)
+	if !resized {
+		row.Transition(ui.ElementTransition{
+			Position:  true,
+			Size:      true,
+			Match:     hostItemMatch{id: h.ID},
+			Animation: new(ui.Animation{Duration: dur, Ease: ui.EaseInOut}),
+			Enter:     &ui.Motion{Scale: 0.98, Opacity: 0.01},
+		})
+	}
 	sel, over := a.attachHostBehavior(c, row, h)
 	switch {
 	case over:
@@ -1127,8 +1409,21 @@ func (a *app) inspectorView(c *ui.Context) {
 		icCol = col
 	}
 
+	compact := isCompact(c)
+	inspDur := 280 * time.Millisecond
+	bodyDelay := 125 * time.Millisecond
+	if compact {
+		inspDur = 480 * time.Millisecond
+		bodyDelay = 220 * time.Millisecond
+	}
+
 	ui.Column(c.Key("hostInspector")).Fill().Padding(16).Gap(14).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Start).Children(func() {
+		hdr := ui.Row(c.Key("inspHdr-"+h.ID)).Gap(10).AlignItems(ui.Start)
+		hdr.Transition(ui.ElementTransition{
+			Animation: new(motionAnim(inspDur)),
+			Enter:     &ui.Motion{X: -12, Scale: 0.92, Opacity: 0.01},
+		})
+		hdr.Children(func() {
 			ui.Box(c).Size(38, 38).Radius(10).Background(tileBg).Center().Shrink(0).Children(func() {
 				glyph(c, "server.rack", iconServer, 18, icCol)
 			})
@@ -1174,7 +1469,11 @@ func (a *app) inspectorView(c *ui.Context) {
 			})
 		}
 
-		ui.Scroll(c.Key("inspScroll")).Grow(1).Children(func() {
+		bodyFade := ui.Animation{Duration: 150 * time.Millisecond, Delay: bodyDelay, Ease: ui.EaseInOut, NonMotion: true}
+		ui.Scroll(c.Key("inspScroll-"+h.ID)).Grow(1).Transition(ui.ElementTransition{
+			Animation: new(bodyFade),
+			Enter:     &ui.Motion{Opacity: 0.01},
+		}).Children(func() {
 			ui.Column(c).Gap(12).Children(func() {
 				ui.Column(c.Key("inspProps")).Radius(9).Background(t.Surface).Border(1, p.border).Clip().Children(func() {
 					a.propRow(c, m.InspAddress(), effective.Target(), userFrom, true, t.Text)

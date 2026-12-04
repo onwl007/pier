@@ -1,8 +1,74 @@
 package app
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 )
+
+// Continuity animation parameters shared across desktop and compact/mobile shells.
+var (
+	continuityEase    = ui.CubicBezier(0.32, 0.72, 0, 1)
+	fadeNonMotionAnim = ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseInOut, NonMotion: true}
+)
+
+// capsuleDuration returns the active-indicator capsule duration:
+// 420ms on compact/mobile, 280ms on desktop pointer, and 190ms on desktop keyboard.
+func capsuleDuration(c *ui.Context, keyboard bool) time.Duration {
+	if isCompact(c) {
+		return 420 * time.Millisecond
+	}
+	if keyboard {
+		return 190 * time.Millisecond
+	}
+	return 280 * time.Millisecond
+}
+
+func motionAnim(dur time.Duration) ui.Animation {
+	return ui.Animation{Duration: dur, Ease: continuityEase}
+}
+
+// capsuleEdgeAnims produces staggered leading/trailing edge animations so the
+// capsule stretches while traveling in dir (-1 left, +1 right) and settles cleanly.
+func capsuleEdgeAnims(dur time.Duration, dir int) (lead, trail ui.Animation) {
+	leadDur := time.Duration(float64(dur) * 0.72)
+	trailDelay := time.Duration(float64(dur) * 0.14)
+	trailDur := max(time.Millisecond, dur-trailDelay)
+	lead = ui.Animation{Duration: leadDur, Ease: continuityEase}
+	trail = ui.Animation{Duration: trailDur, Delay: trailDelay, Ease: continuityEase}
+	if dir < 0 {
+		return lead, trail
+	}
+	return trail, lead
+}
+
+// modalSheetTransition gives modal form/tool panels a smooth, opaque scale-in
+// entrance while keeping click hitboxes aligned with their resting geometry.
+func modalSheetTransition(c *ui.Context) ui.ElementTransition {
+	dur := 240 * time.Millisecond
+	if isCompact(c) {
+		dur = 380 * time.Millisecond
+	}
+	return ui.ElementTransition{
+		Colors:    true,
+		Animation: new(motionAnim(dur)),
+		Enter:     &ui.Motion{Scale: 0.96, Opacity: 0.01},
+	}
+}
+
+// formSectionTransition smoothly fades conditional form fields when segmented
+// controls switch modes without collapsing input hitboxes.
+func formSectionTransition(c *ui.Context) ui.ElementTransition {
+	dur := 200 * time.Millisecond
+	if isCompact(c) {
+		dur = 300 * time.Millisecond
+	}
+	return ui.ElementTransition{
+		Colors:    true,
+		Animation: new(motionAnim(dur)),
+		Enter:     &ui.Motion{Scale: 0.98, Opacity: 0.01},
+	}
+}
 
 // uiPalette extends ui.Theme with subtle Apple / Win11 / GNOME surface tiers.
 type uiPalette struct {

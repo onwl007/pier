@@ -148,7 +148,7 @@ func (a *app) groupsView(c *ui.Context) {
 	p := palette(t)
 	m := a.msg(c)
 	ui.Modal(c, &d.open, func() {
-		ui.Column(c).Width(modalWidth(c, 480)).Gap(14).Children(func() {
+		ui.Column(c.Key("groupsModal")).Width(modalWidth(c, 480)).Gap(14).Transition(modalSheetTransition(c)).Children(func() {
 			if d.editing {
 				title := m.GroupsNewTitle()
 				if d.draft.ID != "" {

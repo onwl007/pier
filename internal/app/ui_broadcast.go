@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
@@ -123,8 +124,16 @@ func (a *app) broadcastBar(c *ui.Context) {
 		b.text, b.err = "", ""
 		b.field.Focus(c)
 	}
+	barDur := 200 * time.Millisecond
+	if isCompact(c) {
+		barDur = 320 * time.Millisecond
+	}
 	ui.Divider(c)
-	ui.Column(c.Key("broadcast")).Gap(6).Padding(8, 14).Background(t.Surface).Children(func() {
+	ui.Column(c.Key("broadcast")).Gap(6).Padding(8, 14).Background(t.Surface).Transition(ui.ElementTransition{
+		Animation: new(motionAnim(barDur)),
+		Enter:     &ui.Motion{Y: 16, Opacity: 0.01},
+		Exit:      &ui.Motion{Y: 16, Opacity: 0},
+	}).Children(func() {
 		names := strings.Join(labels, ", ")
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			glyph(c, "antenna.radiowaves.left.and.right", iconBroadcast, 14, t.Accent)
